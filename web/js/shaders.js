@@ -100,7 +100,9 @@ void deco_all(vec2 uv, inout vec3 col){
 
 // ---------------------------------------------------------------- pass 1: scene
 export const SCENE = COMMON + `
-uniform sampler2D uCam, uPrev, uAudio, uMask, uOver;
+uniform sampler2D uCam, uPrev, uAudio, uMask, uOver, uFaceL, uHandL;
+uniform float uFaceOp, uHandOp, uHandsAbove;
+uniform int uFaceBlend, uHandBlend;
 uniform float uCamAspect, uHasCam, uCamOn;
 uniform int uCamMode;
 uniform int uRFx; uniform float uRAmt, uRStr, uRInv;
@@ -267,8 +269,7 @@ vec3 overlay3(vec3 a, vec3 b){
               a.g < 0.5 ? 2.0*a.g*b.g : 1.0 - 2.0*(1.0-a.g)*(1.0-b.g),
               a.b < 0.5 ? 2.0*a.b*b.b : 1.0 - 2.0*(1.0-a.b)*(1.0-b.b));
 }
-vec3 blendRgb(vec3 a, vec3 b){
-  int m = uBlend;
+vec3 blendRgb(vec3 a, vec3 b, int m){
   if (m == 1) return clamp(a + b, 0.0, 1.0);
   if (m == 2) return clamp(a - b, 0.0, 1.0);
   if (m == 3) return a * b;
@@ -287,6 +288,14 @@ vec3 blendRgb(vec3 a, vec3 b){
   if (m == 16) return 1.0 - clamp((1.0 - a) / max(b, 0.001), 0.0, 1.0);
   if (m == 17) return 1.0 - a;
   return b;
+}
+
+// premultiplied layer over base with a blend mode (as PSBlendLayer in face-fx.effect)
+vec3 layerOver(vec3 base, vec4 lay, int mode, float op){
+  float la = clamp(lay.a * op, 0.0, 1.0);
+  if (la <= 0.0) return base;
+  vec3 lc = clamp(lay.rgb / max(lay.a, 1e-4), 0.0, 1.0);
+  return mix(base, blendRgb(clamp(base, 0.0, 1.0), lc, mode), la);
 }
 
 // ---- center object (raymarched SDF)
@@ -478,12 +487,19 @@ void main(){
   else if (uCamMode == 2) bg = bg * 0.35;
   vec3 col = uHasCam > 0.5 ? mix(procBg(uv) * 0.6, bg, uCamOn) : bg;
 
+  // tracked 3D layers (face mesh, hand models), each with its own blend mode
+  if (uFaceOp > 0.0 || uHandOp > 0.0){
+    vec4 fl = texture(uFaceL, vUv), hl = texture(uHandL, vUv);
+    if (uHandsAbove > 0.5){ col = layerOver(col, fl, uFaceBlend, uFaceOp); col = layerOver(col, hl, uHandBlend, uHandOp); }
+    else { col = layerOver(col, hl, uHandBlend, uHandOp); col = layerOver(col, fl, uFaceBlend, uFaceOp); }
+  }
+
   vec2 q = (vUv - 0.5) * vec2(ASP, 1.0);
   vec4 ob = object(q);
   vec4 vz = viz(q);
   vec3 lc = mix(vz.rgb, ob.rgb, ob.a) + vz.rgb * (1.0 - vz.a) * 0.0;
   float la = max(ob.a, vz.a);
-  col = mix(col, blendRgb(col, clamp(lc, 0.0, 1.0)), la * uLayerOp);
+  col = mix(col, blendRgb(col, clamp(lc, 0.0, 1.0), uBlend), la * uLayerOp);
   col += vz.rgb * (1.0 - vz.a) * uLayerOp; // viz glow
 
   vec4 ov = texture(uOver, vec2(vUv.x, 1.0 - vUv.y));

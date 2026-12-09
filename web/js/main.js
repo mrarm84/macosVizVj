@@ -1,11 +1,14 @@
 import { VERT, SCENE, BOKEH, POST } from './shaders.js';
 import { AudioEngine } from './audio.js';
 import { Tracker, REGIONS, OVERLAYS } from './tracker.js';
+import { Layers, MATERIALS } from './layers.js';
+
+const loader = window.__loader || { step() {}, done() {} };
 
 // ============================================================ GL setup
 const canvas = document.getElementById('gl');
 const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
-if (!gl) { document.getElementById('status').textContent = 'WebGL2 not available'; throw new Error('webgl2'); }
+if (!gl) { throw new Error('webgl2'); }
 const halfFloat = !!gl.getExtension('EXT_color_buffer_float');
 
 function compile(type, src) {
@@ -50,6 +53,7 @@ function setU(P, vals) {
   }
 }
 
+const layers = new Layers(gl);
 const progScene = program(SCENE);
 const progBokeh = program(BOKEH);
 const progPost = program(POST);
@@ -106,6 +110,7 @@ function resize() {
   freeTarget(scene[0]); freeTarget(scene[1]); freeTarget(bok);
   scene = [target(W, H), target(W, H)];
   bok = target(W >> 1, H >> 1);
+  layers.resize(W, H);
 }
 addEventListener('resize', resize);
 resize();
@@ -147,6 +152,8 @@ def('KeyV', 'smear', 'DATAMOSH', ['horizontal', 'vertical', 'melt']);
 def('KeyB', 'bloom', 'BLOOM', ['glow', 'streak', 'haze'], 1);
 def('KeyN', 'noise', 'NOISE', ['grain', 'snow', 'dust'], 1);
 def('KeyM', 'strobe', 'STROBE', ['white', 'invert', 'color']);
+def('Alt+KeyF', 'face3d', 'FACE GRID', MATERIALS, 2, 0);
+def('Alt+KeyH', 'hand3d', 'HAND 3D', MATERIALS, 2, 0);
 
 const S = {
   time: 0, speed: 1, hue: 0, hueSpin: 0, objScale: 1, objOn: 1,
@@ -160,19 +167,21 @@ const S = {
   selected: 'lens',
   chain: 0, lastHit: 0, energy: 0,
   seed: 0,
+  faceBlend: 0, handBlend: 0, handsAbove: true, layerGrid: 1, glyphs: true, glyphSeed: 0,
 };
 
 const amt = (f) => LV[f.level] + f.burst;
 
 // ============================================================ UI helpers
 const $ = (id) => document.getElementById(id);
-let toastT = 0;
-function toast(txt) { const el = $('toast'); el.textContent = txt; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); toastT = performance.now(); }
-function comboBanner(name, sub = 'COMBO') {
-  const el = $('combo');
-  el.innerHTML = `<small>${sub}</small><b data-t="${name}">${name}</b>`;
-  el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+// no on-screen captions (only the ? help sheet has text): feedback is visual
+function toast() {}
+function comboBanner() {
   S.kick = 1;
+  FX.strobe.burst = Math.max(FX.strobe.burst, 0.55);
+  FX.aberr.burst = Math.max(FX.aberr.burst, 1.0);
+  FX.glitch.burst = Math.max(FX.glitch.burst, 0.5);
+  S.glyphSeed++;
 }
 function fxLabel(f) { return `${f.label} ${'▮'.repeat(f.level)}${'▯'.repeat(3 - f.level)}  ${f.variants[f.variant] ?? ''}`; }
 
@@ -282,7 +291,7 @@ function randomize(hard) {
 
 function resetFx(full) {
   for (const f of Object.values(FX)) { f.level = 0; f.burst = 0; }
-  FX.viz.level = 2; FX.camera.level = 3; FX.layer.level = 3; FX.layer.variant = 0; FX.lens.level = 1; FX.bokeh.level = 1;
+  FX.viz.level = 2; FX.camera.level = 3; FX.layer.level = 3; FX.layer.variant = 0; FX.lens.level = 1; FX.bokeh.level = 1; FX.face3d.level = 2; FX.hand3d.level = 2;
   S.rfx = 0; S.regionInv = false; S.rfxAuto = false; S.hueSpin = 0; S.tunnel = 0; S.freeze = false; S.fbZoom = 0; S.fbRot = 0;
   if (full) { S.objScale = 1; S.speed = 1; S.hue = 0; S.spin = 1; setShape(0, true); FX.disp.level = 1; FX.feedback.level = 1; FX.bloom.level = 1; }
   comboBanner(full ? 'FULL RESET' : 'CLEAN', 'RESET');
@@ -381,7 +390,22 @@ function adjustSelected(code, m) {
   toast('▸ ' + fxLabel(f));
 }
 
+function layerKey(code, n, m) {
+  const id = KEYFX['Alt+' + code];
+  if (id) return fxTap(FX[id], n, { shiftKey: m.shiftKey, altKey: false }), true;
+  const step = m.shiftKey ? -1 : 1, nb = 18;
+  switch (code) {
+    case 'KeyB': S.faceBlend = (S.faceBlend + step + nb) % nb; if (!FX.face3d.level) FX.face3d.level = 2; return true;
+    case 'KeyN': S.handBlend = (S.handBlend + step + nb) % nb; if (!FX.hand3d.level) FX.hand3d.level = 2; return true;
+    case 'KeyO': S.handsAbove = !S.handsAbove; return true;
+    case 'KeyG': S.layerGrid = [1, 1.6, 0.6][([1, 1.6, 0.6].indexOf(S.layerGrid) + 1) % 3]; return true;
+    case 'KeyS': if (n >= 2) { layers.reshuffleGlyphs(); S.glyphs = true; } else S.glyphs = !S.glyphs; return true;
+  }
+  return false;
+}
+
 function handleKey(code, n, m) {
+  if (m.altKey && layerKey(code, n, m)) return;
   if (KEYFX[code]) return fxTap(FX[KEYFX[code]], n, m);
   if (code === 'KeyS') return shapeTap(n, m);
   const dm = code.match(/^(?:Digit|Numpad)(\d)$/);
@@ -406,7 +430,7 @@ function handleKey(code, n, m) {
       if (m.shiftKey) { $('help').classList.toggle('show'); return; }
       if (n >= 2) { S.region = 0; return toast('REGION: whole frame'); }
       S.regionInv = !S.regionInv; return toast('REGION ' + (S.regionInv ? 'INVERTED' : 'normal'));
-    case 'Backquote': if (n >= 2) { S.showLens = !S.showLens; return toast('LENS OUTLINES ' + (S.showLens ? 'on' : 'off')); } S.hud = !S.hud; return;
+    case 'Backquote': S.showLens = !S.showLens; return;
     case 'Backslash': qi = (qi + 1) % QUALITY.length; resize(); return toast('RENDER SCALE ' + QUALITY[qi]);
     case 'CapsLock': S.freeze = !S.freeze; return toast(S.freeze ? 'FREEZE' : 'UNFREEZE');
     case 'ShiftLeft': case 'ShiftRight': FX.aberr.burst = Math.max(FX.aberr.burst, 0.35); return;
@@ -430,7 +454,7 @@ addEventListener('keydown', (e) => {
   S.hudT = now;
   S.autoPause = performance.now() + 20000;   // manual play pauses auto VJ for 20 s
   if (e.repeat) {
-    const id = KEYFX[e.code];
+    const id = (e.altKey && KEYFX['Alt+' + e.code]) || KEYFX[e.code];
     if (id) { FX[id].burst = Math.min(1.6, FX[id].burst + 0.1); if (!FX[id].level) FX[id].level = 1; }
     else if (e.code.startsWith('Arrow')) adjustSelected(e.code, e);
     else if (e.code === 'Space') S.kick = 1;
@@ -467,6 +491,7 @@ audio.onBeat((band, count) => {
     lensBeat(0);
     if (L === 4) { lensBeat(count % 3); }
     if (S.rfxAuto && count % 2 === 0) S.rfx = 1 + (count / 2 | 0) % 15;
+    if (count % 4 === 0) S.glyphSeed++;
     autoStep(count);
   }
   if (band === 'mid') lensBeat(1);
@@ -490,6 +515,7 @@ function autoStep(n) {
   if (n % 24 === 0 && Math.random() < 0.5) FX.viz.variant = (Math.random() * 5) | 0;
   if (n % 12 === 0 && Math.random() < 0.3) FX.layer.variant = Math.random() < 0.5 ? 0 : [1, 4, 8, 9, 13, 10][(Math.random() * 6) | 0];
   if (n % 64 === 0) S.hue = Math.random();
+  if (n % 16 === 8 && Math.random() < 0.4) { const f = FX[Math.random() < 0.5 ? 'face3d' : 'hand3d']; f.variant = (Math.random() * MATERIALS.length) | 0; if (Math.random() < 0.3) S[f.id === 'face3d' ? 'faceBlend' : 'handBlend'] = [0, 1, 4, 8, 9, 10][(Math.random() * 6) | 0]; }
 }
 
 tracker.onPinch = (i) => { beatHit(1); FX.glitch.burst = Math.max(FX.glitch.burst, 0.6); toast('PINCH ' + (i ? 'R' : 'L')); };
@@ -550,45 +576,30 @@ async function startCamera() {
     video.srcObject = st;
     await video.play();
     hasCam = true;
+    loader.step('camera');
     tracker.init();
   } catch (e) {
     console.warn('no camera', e);
     tracker.status = 'no camera';
+    loader.step('camera'); loader.step('models');
   }
 }
+tracker.onProgress = (k) => loader.step(k);
 startCamera();
-audio.start();
+audio.start().then(() => loader.step('mic'));
 
-// ============================================================ HUD
+// ============================================================ help sheet (the only text on screen)
+const keyLabel = (c) => c.replace('Alt+', '⌥').replace('Key', '');
 function renderHud(now, fps) {
-  const hud = $('hud');
-  const show = S.hud && (now - S.hudT < 4000 || $('help').classList.contains('show'));
-  hud.classList.toggle('show', show);
-  if (show) {
-    const rows = [];
-    for (const f of Object.values(FX)) {
-      if (!f.level && f.burst < 0.05 && f.id !== S.selected) continue;
-      rows.push(`<div class="${f.id === S.selected ? 'sel' : ''}"><kbd>${f.code.replace('Key', '')}</kbd>${f.label}<i>${'▮'.repeat(f.level)}${'▯'.repeat(3 - f.level)}</i><em>${f.variants[f.variant] ?? ''}</em></div>`);
-    }
-    rows.push(`<div><kbd>S</kbd>OBJECT<em>${SHAPES[S.shapeB]}${S.morphAuto ? ' · auto' : ''}</em></div>`);
-    if (S.rfx) rows.push(`<div><kbd>0-9</kbd>REGION FX<i>${'▮'.repeat(S.rfxLevel)}</i><em>${RFX[S.rfx]} @ ${REGIONS[S.region]}${S.regionInv ? ' (inv)' : ''}</em></div>`);
-    hud.innerHTML = rows.join('') + `<div class="meta">${S.auto ? (now < S.autoPause ? 'AUTO paused' : 'AUTO VJ') : 'MANUAL'} · ${audio.ok ? 'mic' : 'synth beat'} ${audio.bpm ? audio.bpm + ' bpm' : ''} · ${tracker.status} · ${fps | 0} fps · ? help · ESC exit</div>`;
-  }
-  const ch = $('chain');
-  if (S.chain >= 4 && now - S.lastHit < 1200) { ch.textContent = S.chain + ' HITS'; ch.classList.add('show'); ch.style.setProperty('--e', Math.min(1, S.chain / 24)); }
-  else ch.classList.remove('show');
-  const osd = $('osd');
-  osd.classList.toggle('show', FX.vhs.level > 0);
-  if (FX.vhs.level > 0) {
-    const d = new Date();
-    const p = (x) => String(x).padStart(2, '0');
-    osd.innerHTML = `<span>${(now / 500 | 0) % 2 ? 'PLAY ▶' : 'PLAY &nbsp;'}</span><span>SP ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}<br>${d.toLocaleString('en', { month: 'short' }).toUpperCase()}. ${p(d.getDate())} ${d.getFullYear()}</span>`;
+  const st = $('helpStats');
+  if (st && $('help').classList.contains('show')) {
+    const on = Object.values(FX).filter(f => f.level).map(f => `${f.label.toLowerCase()} (${f.variants[f.variant]})`).join(' · ');
+    st.textContent = `${fps | 0} fps · ${audio.ok ? 'mic' : 'synth beat'}${audio.bpm ? ' ' + audio.bpm + ' bpm' : ''} · ${tracker.status} · ${S.auto ? 'auto VJ' : 'manual'} · object ${SHAPES[S.shapeB]} · face blend ${BLENDS[S.faceBlend]} · hand blend ${BLENDS[S.handBlend]} · on: ${on}`;
   }
 }
-
 // help sheet
 $('help').innerHTML = `<h1>VJ SAVER — keys</h1><p>ESC is the only way out. Tap = on/off · double tap = next variant · triple = burst · 4+ = overdrive · hold = ramp up · ⇧ = lower · ⌥ = raise</p>
-<div class="cols">${Object.values(FX).map(f => `<div><kbd>${f.code.replace('Key', '')}</kbd>${f.label} <em>${f.variants.slice(0, 5).join(' / ')}${f.variants.length > 5 ? '…' : ''}</em></div>`).join('')}
+<div class="cols">${Object.values(FX).map(f => `<div><kbd>${keyLabel(f.code)}</kbd>${f.label} <em>${f.variants.slice(0, 5).join(' / ')}${f.variants.length > 5 ? '…' : ''}</em></div>`).join('')}
 <div><kbd>S</kbd>OBJECT shape · 2× random · 3× explode · 4× auto-morph</div>
 <div><kbd>1-0</kbd>REGION FX (blur, pixel, RGB glitch, dither, game boy, posterize, thermal, invert, neon edges, halftone) · ⇧1-5: CRT, solid, tint, VHS, glow</div>
 <div><kbd>, .</kbd>region (face, skin, eyes, mouth, eye bar, body, hands…) · <kbd>/</kbd> invert region</div>
@@ -596,13 +607,14 @@ $('help').innerHTML = `<h1>VJ SAVER — keys</h1><p>ESC is the only way out. Tap
 <div><kbd>⏎</kbd>shuffle · 2× chaos <kbd>⌫</kbd> clean · 2× full reset <kbd>TAB</kbd> auto VJ</div>
 <div><kbd>←→↑↓</kbd>tune selected FX · ⇧ arrows: spin / hue</div>
 <div><kbd>- =</kbd>speed <kbd>[ ]</kbd>object size <kbd>; '</kbd>feedback zoom / rotate</div>
-<div><kbd>F1-F12</kbd>preset · 2× save <kbd>\`</kbd>HUD · 2× lens outlines <kbd>\\</kbd>render scale <kbd>⇪</kbd>freeze</div>
+<div><kbd>⌥B ⌥N</kbd>face / hand layer blend mode (18, ⇧ back) <kbd>⌥O</kbd>hands above/below face</div>
+<div><kbd>⌥G</kbd>grid density <kbd>⌥S</kbd>symbols on/off · 2× new symbols</div>
+<div><kbd>F1-F12</kbd>preset · 2× save <kbd>\`</kbd>lens outlines <kbd>\\</kbd>render scale <kbd>⇪</kbd>freeze</div>
 <div><kbd>PgUp/Dn</kbd>beat sensitivity <kbd>Home</kbd>hue reset <kbd>End</kbd>object on/off · any other key = random hit · pinch fingers = hit</div>
-</div><h2>Combos (fast sequences)</h2><div class="cols">${COMBOS.map(c => `<div><kbd>${c.seq.map(s => s.replace(/Key|Digit/, '').replace('Arrow', '').replace('Comma', ',').replace('Period', '.')).join(' ')}</kbd>${c.name}</div>`).join('')}</div>`;
-setTimeout(() => toast('press ? for keys · ESC exits'), 1200);
+</div><h2>Combos (fast sequences)</h2><div class="cols">${COMBOS.map(c => `<div><kbd>${c.seq.map(s => s.replace(/Key|Digit/, '').replace('Arrow', '').replace('Comma', ',').replace('Period', '.')).join(' ')}</kbd>${c.name}</div>`).join('')}</div><p id="helpStats" class="stats"></p>`;
 
 // ============================================================ main loop
-let lastT = performance.now() / 1000, fps = 60, hudTick = 0;
+let lastT = performance.now() / 1000, fps = 60, hudTick = 0, firstFrame = false;
 const fxCol = [0, 0, 0];
 
 function frame(nowMs) {
@@ -647,7 +659,7 @@ function frame(nowMs) {
   const ovl = FX.overlay.level ? FX.overlay.variant : -1;
   const lensNeedsFace = FX.lens.level && [0, 1, 2, 3].includes(FX.lens.variant);
   tracker.update(video, nowMs, {
-    face: (S.rfx && regionNeedsFace) || (ovl >= 1) || lensNeedsFace,
+    face: (S.rfx && regionNeedsFace) || (ovl >= 1) || lensNeedsFace || FX.face3d.level > 0,
     hands: true,
     pose: (S.rfx && (S.region === 7 || S.region === 8)) || ovl === 0 || ovl === 4,
   });
@@ -673,6 +685,18 @@ function frame(nowMs) {
   const hc = [(S.hue + 0.5) % 1, 1, 0.6];
   const c = hsl2rgb(hc[0], 1, 0.6); fxCol[0] = c[0]; fxCol[1] = c[1]; fxCol[2] = c[2];
 
+  // ---------------- pass 0: tracked 3D layers
+  const faceOn = FX.face3d.level > 0, handOn = FX.hand3d.level > 0;
+  if (faceOn || handOn) {
+    layers.render(tracker, {
+      face: { on: faceOn, mat: FX.face3d.variant, glow: FX.face3d.burst, grid: S.layerGrid },
+      hand: { on: handOn, mat: FX.hand3d.variant, glow: FX.hand3d.burst, grid: S.layerGrid },
+      hue: S.hue, time: S.time, bass, kick: S.kick, camTex, camAsp, hasCam,
+      seed: S.glyphSeed, symbols: S.glyphs,
+    });
+  }
+  gl.bindVertexArray(vao);
+
   // ---------------- pass 1: scene
   const fb = FX.feedback;
   const fbA = fb.level ? Math.min(0.97, 0.6 + 0.37 * Math.min(1, amt(fb))) : Math.min(0.95, fb.burst * 0.9);
@@ -682,8 +706,11 @@ function frame(nowMs) {
   gl.viewport(0, 0, W, H);
   gl.useProgram(progScene.p);
   bindTex(0, camTex); bindTex(1, src.tex); bindTex(2, audioTex); bindTex(3, maskTex); bindTex(4, overTex);
+  bindTex(5, layers.face.tex); bindTex(6, layers.hand.tex);
   setU(progScene, {
-    uCam: 0, uPrev: 1, uAudio: 2, uMask: 3, uOver: 4,
+    uCam: 0, uPrev: 1, uAudio: 2, uMask: 3, uOver: 4, uFaceL: 5, uHandL: 6,
+    uFaceOp: faceOn ? Math.min(1, amt(FX.face3d) + 0.25) : 0, uHandOp: handOn ? Math.min(1, amt(FX.hand3d) + 0.25) : 0,
+    uFaceBlend: S.faceBlend, uHandBlend: S.handBlend, uHandsAbove: S.handsAbove ? 1 : 0,
     uRes: [W, H], uTime: S.time,
     uCamAspect: camAsp, uHasCam: hasCam ? 1 : 0, uCamOn: LV[FX.camera.level], uCamMode: FX.camera.variant,
     uRFx: S.rfx, uRAmt: [0, 14, 32, 64][S.rfxLevel] * (1 + S.rfxBurst), uRStr: 1, uRInv: S.regionInv ? 1 : 0, uFxCol: fxCol,
@@ -754,7 +781,8 @@ function frame(nowMs) {
   });
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-  if (nowMs - hudTick > 100) { hudTick = nowMs; renderHud(nowMs, fps); }
+  if (!firstFrame) { firstFrame = true; loader.step('gl'); }
+  if (nowMs - hudTick > 250) { hudTick = nowMs; renderHud(nowMs, fps); }
 }
 
 function bindTex(unit, t) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); }

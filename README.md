@@ -4,9 +4,13 @@ A 3D object in the middle of the screen, an audio visualizer, webcam tracking (M
 
 It brings together the FX from my OBS plugins:
 - **[obsFxLens](https://github.com/mrarm84/obsFxLens)**: Beat Lens, the bokeh defocus with up to 4 lenses that pull focus to the beat (band-split onset detector, lens optics: magnification, fisheye, chromatic aberration, glass rim; bokeh shapes: round, blades, anamorphic, swirly, mirror donut, soft). Here the lenses **follow your face and hands**.
-- **[obsFxMediaPipe](https://github.com/mrarm84/obsFxMediaPipe)**: 15 region FX applied inside a tracked region (face, skin, eyes, mouth, eye bar, body, hands…), 18 layer blend modes (bitwise XOR/AND/OR included) and the dots, mesh, skeleton and HUD overlays.
+- **[obsFxMediaPipe](https://github.com/mrarm84/obsFxMediaPipe)**: 15 region FX applied inside a tracked region (face, skin, eyes, mouth, eye bar, body, hands…), 18 layer blend modes (bitwise XOR/AND/OR included), the dots, mesh, skeleton and HUD overlays, and the two tracked **layers**:
+  - **Face grid**: the 468-point face mesh with canonical UVs, lit in 3D.
+  - **3D hands**: a model per hand (tapered tubes per bone, joint spheres, palm slab).
 
-On top of those: VHS, digital glitch, chromatic aberration, kaleidoscope, mirror, feedback layering, datamosh, CRT, pixelate, posterize, palettes, edges, bloom, noise, invert and strobe. Everything is one WebGL2 pipeline: scene → bokeh at half resolution → post.
+  Each layer has 7 materials: UV grid, wireframe, hologram, chrome, toon, checker and dots. The UV grid has thin lines and a dot on every node holding a random **Wingdings** symbol, reshuffled on the beat. Each layer also has its own blend mode, and you can swap their order.
+
+On top of those: VHS, digital glitch, chromatic aberration, kaleidoscope, mirror, feedback layering, datamosh, CRT, pixelate, posterize, palettes, edges, bloom, noise, invert and strobe. Everything is one WebGL2 pipeline: tracked layers → scene → bokeh at half resolution → post. There's no text on screen apart from the `?` help sheet. A text-free loader animation runs while the camera, mic and models start.
 
 ## Why an app plus a `.saver`
 
@@ -60,9 +64,14 @@ Browser dev: `cd web && python3 -m http.server` → http://localhost:8000. Click
 | B | bloom | glow / streak / haze |
 | N | noise | grain / snow / dust |
 | M | strobe | tap = flash · 2× = on beat · 3× = rapid |
+| ⌥F | face grid layer | UV grid + symbols / wireframe / hologram / chrome / toon / checker / dots |
+| ⌥H | 3D hands layer | same materials |
 
 | key | action |
 |---|---|
+| ⌥B / ⌥N | face / hand layer blend mode (18 modes, ⇧ = back) |
+| ⌥O | hands above / below face |
+| ⌥G | grid density · ⌥S symbols on/off · ⌥S 2× = new random symbols |
 | 1–9, 0 | region FX: blur, pixelate, RGB glitch, 1-bit dither, game boy, posterize, thermal, invert, neon edges, halftone (⇧1–5: CRT, solid, tint, VHS, soft glow) · 2× stronger · 3× invert region |
 | , . | previous / next region (face, face skin, eyes, mouth, eyes + mouth, eye bar, body, face + body, hands, face + hands, whole) · `/` invert region |
 | Space | beat hit · 2× invert flash · 3× **DROP** · 4 even taps = **BEAT LOCK** (tap tempo) |
@@ -72,7 +81,7 @@ Browser dev: `cd web && python3 -m http.server` → http://localhost:8000. Click
 | ⇧ + arrows | object spin / hue |
 | − = | speed · `[ ]` object size · `; '` feedback zoom / rotate |
 | F1–F12 | load preset · **2× = save** |
-| \` | HUD · 2× lens outlines · `\` render scale · ⇪ freeze |
+| \` | lens outlines · `\` render scale · ⇪ freeze |
 | PgUp/PgDn | beat sensitivity · Home hue reset · End object on/off |
 | anything else | random glitch hit · **pinch fingers** = hit |
 | **ESC** | **exit** |
@@ -99,7 +108,7 @@ Browser dev: `cd web && python3 -m http.server` → http://localhost:8000. Click
 | , . , . | REGION ROULETTE |
 | ↑ ↑ ↓ ↓ | HYPERSPACE |
 
-Fast hits also build a hit chain (the **N HITS** counter), which raises glitch and aberration.
+Combos are shown visually (flash, aberration and glitch hit), with no captions. Fast hits build a hit chain that raises glitch and aberration.
 
 ## Files
 
@@ -107,6 +116,7 @@ Fast hits also build a hit chain (the **N HITS** counter), which raises glitch a
 - `web/js/main.js`: state, keys, multi-tap, combos, auto VJ, lens layouts, render loop, HUD
 - `web/js/audio.js`: mic FFT and band-split beat detector (port of obsFxLens)
 - `web/js/tracker.js`: MediaPipe face, hands and pose, region masks, overlays
+- `web/js/layers.js`, `web/js/meshdata.js`: the face grid and 3D hand layers, Wingdings glyph atlas, canonical face mesh
 - `web/vendor/`: `@mediapipe/tasks-vision` bundle, wasm and models (Apache-2.0)
 - `native/VJSaver/main.swift`: kiosk host app (menu bar agent, idle timer, local server, WKWebView)
 - `native/Saver/VJSaverView.m`: the `.saver` launcher

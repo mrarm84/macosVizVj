@@ -28,6 +28,7 @@ export class Tracker {
     this.tess = null;
     this.pinch = [0, 0];
     this.onPinch = null;
+    this.onProgress = null;
     this.status = 'loading';
   }
 
@@ -42,15 +43,21 @@ export class Tracker {
         }
         return null;
       };
+      const prog = (k) => this.onProgress && this.onProgress(k);
+      prog('wasm');
       this.handLm = await mk(HandLandmarker, 'hand_landmarker.task', { numHands: 2, minHandDetectionConfidence: 0.5, minTrackingConfidence: 0.4 });
+      prog('hands');
       this.faceLm = await mk(FaceLandmarker, 'face_landmarker.task', { numFaces: 1, minTrackingConfidence: 0.4 });
+      prog('face');
       this.poseLm = await mk(PoseLandmarker, 'pose_landmarker_lite.task', { numPoses: 1 });
+      prog('pose');
       this.tess = FaceLandmarker.FACE_LANDMARKS_TESSELATION;
       this.ready = true;
       this.status = 'tracking';
     } catch (e) {
       console.warn('mediapipe failed', e);
       this.status = 'no tracking';
+      if (this.onProgress) this.onProgress('models');
     }
   }
 
@@ -271,8 +278,7 @@ export class Tracker {
       ctx.strokeStyle = col(0.5);
       ctx.fillStyle = ctx.strokeStyle;
       ctx.lineWidth = Math.max(2, h / 400);
-      ctx.font = `${Math.round(h / 55)}px Menlo, monospace`;
-      const box = (pts, label) => {
+      const box = (pts) => {
         let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
         for (const p of pts) { const P = this.sp(p, w, h); x0 = Math.min(x0, P[0]); y0 = Math.min(y0, P[1]); x1 = Math.max(x1, P[0]); y1 = Math.max(y1, P[1]); }
         const m = 12, L = Math.min(x1 - x0, y1 - y0) * 0.25 + 10;
@@ -283,11 +289,10 @@ export class Tracker {
         ctx.moveTo(x1, y1 - L); ctx.lineTo(x1, y1); ctx.lineTo(x1 - L, y1);
         ctx.moveTo(x0 + L, y1); ctx.lineTo(x0, y1); ctx.lineTo(x0, y1 - L);
         ctx.stroke();
-        ctx.fillText(label, x0, y0 - 8);
       };
-      if (f) box(OVAL.map(i => f[i]), `FACE ${(0.9 + 0.1 * Math.sin(t * 3)).toFixed(2)}`);
-      this.hands.forEach((hd, k) => box(hd, `HAND_${k} PINCH ${this.pinch[k].toFixed(2)}`));
-      if (this.pose && !f) box([this.pose[11], this.pose[12], this.pose[23], this.pose[24]], 'BODY');
+      if (f) box(OVAL.map(i => f[i]));
+      this.hands.forEach((hd) => box(hd));
+      if (this.pose && !f) box([this.pose[11], this.pose[12], this.pose[23], this.pose[24]]);
     }
   }
 }
