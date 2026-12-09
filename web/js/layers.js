@@ -5,7 +5,8 @@
 // them over the camera with their own blend mode / opacity / order.
 import { FACE_UV, FACE_TRIS } from './meshdata.js';
 
-export const MATERIALS = ['UV grid', 'wireframe', 'hologram', 'chrome', 'toon', 'checker', 'dots'];
+export const MATERIALS = ['mediapipe mesh', 'UV grid', 'wireframe', 'hologram', 'chrome', 'toon', 'checker', 'dots'];
+const MAT_IDS = [7, 0, 1, 2, 3, 4, 5, 6];
 
 const HAND_BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12], [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [0, 17], [17, 18], [18, 19], [19, 20]];
 // joint radius relative to palm length (wrist -> middle knuckle)
@@ -50,12 +51,14 @@ void main(){
   vec3 c1 = hue3(uHue), c2 = hue3(uHue + 0.5);
   vec3 col; float a;
   float pulse = 1.0 + uKick * 0.8 + uGlow;
+  // opaque lit skin under the grids, so the real face/hand never shows through
+  vec3 surf = c1 * (0.05 + 0.2 * dif) + vec3(spec * 0.45) + c2 * fre * 0.35;
   if (uMat == 0){
     // thin grid + a dot on every node with a random Wingdings symbol in it
     vec2 g = vUv * uGrid;
     float l = gridL(g, 2.2) * 0.85;
-    col = c1 * (l * 1.3 + 0.05 + fre * 0.35) * pulse;
-    a = clamp(l + 0.05 + fre * 0.2, 0.0, 1.0);
+    col = surf + c1 * l * 1.3 * pulse;
+    a = 1.0;
     vec2 nd = floor(g + 0.5);
     vec2 lc = g - nd;
     float d = length(lc);
@@ -70,7 +73,13 @@ void main(){
     vec3 dc = mix(c2, c1, hash12(nd + 3.3));
     col = mix(col, vec3(0.01) + dc * 0.08, disc);
     col += dc * ring * 1.3 * pulse + (dc * 0.6 + 0.6) * sym * 2.2 * pulse;
-    a = max(a, max(disc * 0.95, ring * uSymbols));
+  } else if (uMat == 7){
+    // MediaPipe tessellation: thin triangle edges over the lit surface
+    float w;
+    if (uIsHand == 1) w = gridL(vUv * uGrid * vec2(1.0, 2.0), 2.0);
+    else { float e = min(min(vB.x, vB.y), vB.z); w = 1.0 - smoothstep(0.0, fwidth(e) * 1.1, e); }
+    col = surf + mix(c1, c2, vUv.y * 0.6) * w * 1.35 * pulse;
+    a = 1.0;
   } else if (uMat == 1){
     float w;
     if (uIsHand == 1) w = gridL(vUv * uGrid * vec2(1.0, 2.0), 1.2);
@@ -103,6 +112,42 @@ void main(){
   o = vec4(col * a, a);
 }`;
 
+// Wingdings dots on mesh nodes (face landmarks, hand joints) as point sprites
+const PVS = `#version 300 es
+in vec3 aPos; in float aId;
+uniform float uAsp, uSize, uSeed;
+out float vG; out float vH;
+float hash11(float p){ p = fract(p * 0.1031); p *= p + 33.33; p *= p + p; return fract(p); }
+void main(){
+  vec2 c = vec2(aPos.x / uAsp, aPos.y) * 2.0 - 1.0;
+  gl_Position = vec4(c, clamp(aPos.z * 1.5 - 0.02, -0.99, 0.99), 1.0);
+  gl_PointSize = uSize;
+  vG = floor(hash11(aId * 1.37 + floor(uSeed) * 7.1) * 64.0);
+  vH = hash11(aId + 3.3);
+}`;
+const PFS = `#version 300 es
+precision highp float;
+in float vG; in float vH;
+out vec4 o;
+uniform sampler2D uGlyph;
+uniform float uHue, uKick;
+vec3 hue3(float h){ return clamp(abs(fract(h + vec3(0.0, 2.0/3.0, 1.0/3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }
+void main(){
+  vec2 pc = gl_PointCoord;
+  float d = length(pc - 0.5) * 2.0;
+  if (d > 1.0) discard;
+  float aa = fwidth(d) * 1.5;
+  float ring = 1.0 - smoothstep(0.0, aa * 1.5, abs(d - 0.92));
+  vec2 gu = (pc - 0.5) * 1.35 + 0.5;
+  float sym = texture(uGlyph, (vec2(mod(vG, 8.0), floor(vG / 8.0)) + clamp(gu, 0.0, 1.0)) / 8.0).a;
+  vec3 dc = mix(hue3(uHue), hue3(uHue + 0.5), vH);
+  vec3 col = vec3(0.01) + dc * 0.08 + dc * ring * 1.3 + (dc * 0.6 + 0.6) * sym * 2.0 * (1.0 + uKick * 0.6);
+  o = vec4(col, 1.0);
+}`;
+// a spread-out subset of face landmarks so dots don't pile up on eyes / lips
+const FACE_NODES = [];
+for (let i = 0; i < 468; i += 3) FACE_NODES.push(i);
+
 function compile(gl, type, src) {
   const s = gl.createShader(type);
   gl.shaderSource(s, src);
@@ -126,6 +171,26 @@ export class Layers {
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('layers link: ' + gl.getProgramInfoLog(p));
     this.p = p;
+    const pp = gl.createProgram();
+    gl.attachShader(pp, compile(gl, gl.VERTEX_SHADER, PVS));
+    gl.attachShader(pp, compile(gl, gl.FRAGMENT_SHADER, PFS));
+    gl.bindAttribLocation(pp, 0, 'aPos');
+    gl.bindAttribLocation(pp, 1, 'aId');
+    gl.linkProgram(pp);
+    if (!gl.getProgramParameter(pp, gl.LINK_STATUS)) throw new Error('points link: ' + gl.getProgramInfoLog(pp));
+    this.pp = pp;
+    this.pu = {};
+    for (const n of ['uAsp', 'uSize', 'uSeed', 'uGlyph', 'uHue', 'uKick']) this.pu[n] = gl.getUniformLocation(pp, n);
+    this.pvao = gl.createVertexArray();
+    gl.bindVertexArray(this.pvao);
+    this.pvbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.pvbo);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 16, 0);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 16, 12);
+    gl.bindVertexArray(null);
+    this.ptsV = new Float32Array(4 * 600);
     this.u = {};
     for (const n of ['uAsp', 'uMat', 'uIsHand', 'uGrid', 'uHue', 'uTime', 'uBass', 'uKick', 'uGlow', 'uCamAspect', 'uHasCam', 'uCam', 'uGlyph', 'uSeed', 'uSymbols']) this.u[n] = gl.getUniformLocation(p, n);
 
@@ -265,12 +330,27 @@ export class Layers {
     const add = (a, b, s = 1) => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
     const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
     const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
-    const M = 12;
+    const M = 18;
 
-    for (const h of hands) {
-      const P = h.map(lm => this.p3(tr, lm));
-      const palm = Math.hypot(...sub(P[9], P[0])) || 0.1;
-      const R = HAND_R.map(r => r * palm * 0.95);
+    this.handPts = [];
+    hands.forEach((h, hi) => {
+      const W = tr.handsWorld && tr.handsWorld[hi];
+      let P = h.map(lm => this.p3(tr, lm));
+      let palm = Math.hypot(...sub(P[9], P[0])) || 0.1;
+      if (W && W.length === 21) {
+        // real 3D: depth from world landmarks (metres), scaled to the hand's on-screen size
+        let s2 = 0, s3 = 0;
+        for (const [a, b] of HAND_BONES) {
+          s2 += Math.hypot(P[b][0] - P[a][0], P[b][1] - P[a][1]);
+          s3 += Math.hypot(W[b].x - W[a].x, W[b].y - W[a].y);
+        }
+        const k = s2 / Math.max(s3, 1e-5);
+        const z0 = P[0][2];
+        P = P.map((q, j) => [q[0], q[1], z0 + (W[j].z - W[0].z) * k]);
+        palm = Math.hypot(W[9].x - W[0].x, W[9].y - W[0].y, W[9].z - W[0].z) * k || palm;
+      }
+      const R = HAND_R.map(r => r * palm * 1.05);
+      this.handPts.push(P);
 
       // tapered tubes
       for (const [a, b] of HAND_BONES) {
@@ -293,7 +373,7 @@ export class Layers {
         }
       }
       // joint spheres
-      const LA = 6, LO = 10;
+      const LA = 9, LO = 16;
       for (let j = 0; j < 21; j++) {
         const base = nv;
         for (let la = 0; la <= LA; la++) {
@@ -313,7 +393,7 @@ export class Layers {
       // palm slab
       const ring = [0, 1, 5, 9, 13, 17];
       const pn = norm(cross(sub(P[5], P[0]), sub(P[17], P[0])));
-      const th = palm * 0.09;
+      const th = palm * 0.13;
       let cx = [0, 0, 0];
       for (const k of ring) cx = add(cx, P[k], 1 / ring.length);
       const ax = norm(sub(P[17], P[5])), ay = norm(sub(P[9], P[0]));
@@ -333,7 +413,7 @@ export class Layers {
         I[ni++] = a0; I[ni++] = b0; I[ni++] = a1;
         I[ni++] = b0; I[ni++] = b1; I[ni++] = a1;
       }
-    }
+    });
     return { nv, ni };
   }
 
@@ -370,7 +450,7 @@ export class Layers {
       gl.bindFramebuffer(gl.FRAMEBUFFER, T.fb);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       if (!L.on) return;
-      gl.uniform1i(U.uMat, L.mat);
+      gl.uniform1i(U.uMat, MAT_IDS[L.mat] ?? 7);
       gl.uniform1i(U.uIsHand, isHand ? 1 : 0);
       gl.uniform2fv(U.uGrid, isHand ? [3 * L.grid, 2 * L.grid] : [16 * L.grid, 16 * L.grid]);
       gl.uniform1f(U.uHue, o.hue + (isHand ? 0.33 : 0));
@@ -385,6 +465,11 @@ export class Layers {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
       gl.bufferData(gl.ARRAY_BUFFER, this.faceV.subarray(0, n * STRIDE), gl.DYNAMIC_DRAW);
       gl.drawArrays(gl.TRIANGLES, 0, n);
+      if (o.symbols && o.face.mat === 0) {
+        const a = this.p3(tr, f[234]), b = this.p3(tr, f[454]);
+        const fw = Math.hypot(a[0] - b[0], a[1] - b[1]) * this.H;
+        this.points(FACE_NODES.map(i => { const q = this.p3(tr, f[i]); return [q[0], q[1], q[2], i]; }), Math.max(9, fw * 0.055 * (1 + o.kick * 0.25)), o, 0);
+      }
     });
     pass(this.hand, o.hand, true, () => {
       if (!tr.hands.length) return;
@@ -394,8 +479,39 @@ export class Layers {
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ibo);
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, this.handI.subarray(0, ni), gl.DYNAMIC_DRAW);
       gl.drawElements(gl.TRIANGLES, ni, gl.UNSIGNED_SHORT, 0);
+      if (o.symbols && o.hand.mat === 0) {
+        const pts = [];
+        this.handPts.forEach((P, hi) => P.forEach((q, j) => pts.push([q[0], q[1], q[2] - 0.03, hi * 21 + j])));
+        const P0 = this.handPts[0];
+        const pw = Math.hypot(P0[9][0] - P0[0][0], P0[9][1] - P0[0][1]) * this.H;
+        this.points(pts, Math.max(10, pw * 0.3 * (1 + o.kick * 0.25)), o, 0.33);
+      }
     });
     gl.disable(gl.DEPTH_TEST);
     gl.bindVertexArray(null);
+  }
+
+  // symbols on nodes: into the currently bound target, depth-tested against its mesh
+  points(pts, size, o, hueOff) {
+    const gl = this.gl;
+    const n = Math.min(pts.length, 600);
+    if (!n) return;
+    for (let i = 0; i < n; i++) { const q = pts[i]; this.ptsV.set([q[0], q[1], q[2], q[3]], i * 4); }
+    gl.useProgram(this.pp);
+    gl.bindVertexArray(this.pvao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.pvbo);
+    gl.bufferData(gl.ARRAY_BUFFER, this.ptsV.subarray(0, n * 4), gl.DYNAMIC_DRAW);
+    const U = this.pu;
+    gl.uniform1f(U.uAsp, this.asp);
+    gl.uniform1f(U.uSize, size);
+    gl.uniform1f(U.uSeed, o.seed || 0);
+    gl.uniform1f(U.uHue, o.hue + hueOff);
+    gl.uniform1f(U.uKick, o.kick);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.glyphs);
+    gl.uniform1i(U.uGlyph, 1);
+    gl.drawArrays(gl.POINTS, 0, n);
+    gl.useProgram(this.p);
+    gl.bindVertexArray(this.vao);
   }
 }

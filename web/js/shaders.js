@@ -89,6 +89,14 @@ void deco_all(vec2 uv, inout vec3 col){
       float inside = 1.0 - smoothstep(-1.0, 1.0, epx);
       col *= 1.0 - d.x * 0.45 * smoothstep(0.55, 1.0, dn) * inside;
       col += d.x * 0.55 * exp(-epx*epx/3.0);
+      // thick glass: bevel band, specular arcs, cast shadow outside
+      vec2 q = (uv - a.xy) * vec2(uRes.x / uRes.y, 1.0);
+      float ang = atan(q.y, q.x);
+      float band = smoothstep(0.74, 0.96, dn) * (1.0 - smoothstep(0.985, 1.0, dn));
+      col *= 1.0 - 0.4 * d.x * band * (0.6 + 0.4 * sin(ang * 2.0 + 1.0));
+      col += d.x * 1.1 * band * pow(max(cos(ang - 2.2), 0.0), 8.0);
+      col += d.x * 0.45 * exp(-pow((dn - 0.83) * 28.0, 2.0)) * pow(max(cos(ang + 0.95), 0.0), 5.0);
+      if (dn > 1.0) col *= 1.0 - 0.3 * min(d.x, 1.0) * exp(-(dn - 1.0) * 9.0) * (0.5 + 0.5 * max(cos(ang + 0.9), 0.0));
     }
     if (uShowLens > 0.5){
       float ln = 1.0 - smoothstep(0.6, 1.6, abs(epx));
@@ -490,6 +498,13 @@ void main(){
   // tracked 3D layers (face mesh, hand models), each with its own blend mode
   if (uFaceOp > 0.0 || uHandOp > 0.0){
     vec4 fl = texture(uFaceL, vUv), hl = texture(uHandL, vUv);
+    // soft drop shadows give the models depth
+    float sh = 0.0;
+    for (int i = 0; i < 5; i++){
+      vec2 o = vec2(-0.010, 0.016) + vec2(float(i - 2) * 0.004, float(i % 2) * 0.004);
+      sh += texture(uHandL, vUv + o * vec2(1.0 / ASP, 1.0)).a * uHandOp + texture(uFaceL, vUv + o * 0.6 * vec2(1.0 / ASP, 1.0)).a * uFaceOp * 0.6;
+    }
+    col *= 1.0 - 0.5 * clamp(sh / 5.0, 0.0, 1.0);
     if (uHandsAbove > 0.5){ col = layerOver(col, fl, uFaceBlend, uFaceOp); col = layerOver(col, hl, uHandBlend, uHandOp); }
     else { col = layerOver(col, hl, uHandBlend, uHandOp); col = layerOver(col, fl, uFaceBlend, uFaceOp); }
   }

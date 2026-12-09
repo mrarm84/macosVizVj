@@ -1,14 +1,14 @@
 # VJ Saver — macOS VJ screen saver
 
-A 3D object in the middle of the screen, an audio visualizer, webcam tracking (MediaPipe face, hands and pose) and a stack of FX. You play it live from the keyboard: every key does something, and multi-taps and key sequences fire combos. **ESC is the only way out.**
+Your face as a 3D MediaPipe mesh, your hands as 3D models, an audio visualizer, thick magnifier lenses you drop with the mouse, and a stack of FX. Tracking is MediaPipe face and hands. The camera image itself (the room) is hidden by default: you see only the models. You play it live from the keyboard: every key does something, and multi-taps and key sequences fire combos. **ESC is the only way out.**
 
 It brings together the FX from my OBS plugins:
-- **[obsFxLens](https://github.com/mrarm84/obsFxLens)**: Beat Lens, the bokeh defocus with up to 4 lenses that pull focus to the beat (band-split onset detector, lens optics: magnification, fisheye, chromatic aberration, glass rim; bokeh shapes: round, blades, anamorphic, swirly, mirror donut, soft). Here the lenses **follow your face and hands**.
-- **[obsFxMediaPipe](https://github.com/mrarm84/obsFxMediaPipe)**: 15 region FX applied inside a tracked region (face, skin, eyes, mouth, eye bar, body, hands…), 18 layer blend modes (bitwise XOR/AND/OR included), the dots, mesh, skeleton and HUD overlays, and the two tracked **layers**:
-  - **Face grid**: the 468-point face mesh with canonical UVs, lit in 3D.
-  - **3D hands**: a model per hand (tapered tubes per bone, joint spheres, palm slab).
+- **[obsFxLens](https://github.com/mrarm84/obsFxLens)**: Beat Lens, up to 4 lenses with bokeh, optics (magnification, fisheye, chromatic aberration, glass rim) and a band-split beat detector. Here they're **thick glass magnifiers you click onto the screen**. Each one pulses to its own band (bass, mids, highs, full). The auto layouts that follow your face and hands are still there as variants.
+- **[obsFxMediaPipe](https://github.com/mrarm84/obsFxMediaPipe)**: 15 region FX applied inside a tracked region (face, skin, eyes, mouth, eye bar, hands…), 18 layer blend modes (bitwise XOR/AND/OR included), the dots, mesh, skeleton and HUD overlays, and the two tracked **layers**:
+  - **Face mesh**: the 468-point MediaPipe tessellation (thin triangle edges) over an opaque lit surface, so your real face never shows through. A dot with a random **Wingdings** symbol sits on the mesh nodes, reshuffled on the beat.
+  - **3D hands**: a model per hand (tapered tubes, joint spheres, palm slab), with real depth from MediaPipe's world landmarks, plus a drop shadow.
 
-  Each layer has 7 materials: UV grid, wireframe, hologram, chrome, toon, checker and dots. The UV grid has thin lines and a dot on every node holding a random **Wingdings** symbol, reshuffled on the beat. Each layer also has its own blend mode, and you can swap their order.
+  Each layer has 8 materials: MediaPipe mesh, UV grid (thin lines, a symbol dot on every node), wireframe, hologram, chrome, toon, checker and dots. Each layer also has its own blend mode, and you can swap their order.
 
 On top of those: VHS, digital glitch, chromatic aberration, kaleidoscope, mirror, feedback layering, datamosh, CRT, pixelate, posterize, palettes, edges, bloom, noise, invert and strobe. Everything is one WebGL2 pipeline: tracked layers → scene → bokeh at half resolution → post. There's no text on screen apart from the `?` help sheet. A text-free loader animation runs while the camera, mic and models start.
 
@@ -41,7 +41,7 @@ Browser dev: `cd web && python3 -m http.server` → http://localhost:8000. Click
 | Q | VHS (+ PLAY ▶ OSD) | tape / worn / destroyed |
 | W | digital glitch | blocks / tear / corrupt / quantize |
 | E | chromatic aberration | radial / split / wobble |
-| R | **Beat Lens** | face focus / face + hands / tilt-shift / loupe / jump |
+| R | **lens** (off by default) | click lenses / face focus / face + hands / tilt-shift / loupe / jump |
 | T | bokeh shape | round / blades / anamorphic / swirly / mirror donut / soft |
 | Y | pixelate | square / scanline / chunky |
 | U | posterize | Bayer dither |
@@ -49,42 +49,45 @@ Browser dev: `cd web && python3 -m http.server` → http://localhost:8000. Click
 | O | mirror | L\|R / T/B / quad / diagonal |
 | P | kaleidoscope | 3 / 4 / 6 / 8 / 12 segments |
 | A | visualizer | bars / wave ring / bars + wave / EQ / orbit dots |
-| S | object shape (blob, torus, cube, octahedron, gyroid, menger, twister, metaballs, urchin, links) | 2× random · 3× explode · 4× auto morph |
-| D | displace | wobble / spikes / ripple / wireframe |
+| D | **face mesh** | MediaPipe mesh / UV grid / wireframe / hologram / chrome / toon / checker / dots |
 | F | feedback (layering) | trails / zoom / spin / echo hue |
-| G | layer blend (object + viz over camera) | 18 modes |
+| G | visualizer blend mode | 18 modes |
 | H | overlay | skeleton / mesh dots / tessellation / HUD brackets / everything |
-| J | camera layer | color / mono / dim |
+| J | camera image (off by default) | color / mono / dim |
 | K | hand warp | swirl / bulge / ripple |
-| L | chrome object (reflects the camera) | mirror / glass / x-ray |
+| L | **3D hands** | same 8 materials |
 | Z | palette | game boy / CGA / thermal / sepia / neon duo / 1-bit / amber |
-| X | edges | neon / white / ink |
 | C | CRT | curved / flat / fishbowl |
 | V | datamosh smear | horizontal / vertical / melt |
 | B | bloom | glow / streak / haze |
 | N | noise | grain / snow / dust |
 | M | strobe | tap = flash · 2× = on beat · 3× = rapid |
-| ⌥F | face grid layer | UV grid + symbols / wireframe / hologram / chrome / toon / checker / dots |
-| ⌥H | 3D hands layer | same materials |
 
 | key | action |
 |---|---|
-| ⌥B / ⌥N | face / hand layer blend mode (18 modes, ⇧ = back) |
-| ⌥O | hands above / below face |
-| ⌥G | grid density · ⌥S symbols on/off · ⌥S 2× = new random symbols |
+| S | symbols on/off · 2× = new random symbols |
+| X | face layer blend mode (18, ⇧ = back, 3× = random) · ⌥N = hands blend mode |
+| ⌥O | hands above / below face · ⌥G = grid density |
 | 1–9, 0 | region FX: blur, pixelate, RGB glitch, 1-bit dither, game boy, posterize, thermal, invert, neon edges, halftone (⇧1–5: CRT, solid, tint, VHS, soft glow) · 2× stronger · 3× invert region |
-| , . | previous / next region (face, face skin, eyes, mouth, eyes + mouth, eye bar, body, face + body, hands, face + hands, whole) · `/` invert region |
+| , . | previous / next region (face, face skin, eyes, mouth, eyes + mouth, eye bar, hands, face + hands, whole) · `/` invert region |
 | Space | beat hit · 2× invert flash · 3× **DROP** · 4 even taps = **BEAT LOCK** (tap tempo) |
 | Enter | shuffle the scene · 2× chaos · 3× total chaos |
 | Backspace | clean · 2× full reset |
 | Tab | auto VJ on/off (on by default; pauses for 20 s after you play) |
-| ⇧ + arrows | object spin / hue |
-| − = | speed · `[ ]` object size · `; '` feedback zoom / rotate |
+| ⇧ + arrows | spin / hue |
+| − = | speed · `[ ]` visualizer size · `; '` feedback zoom / rotate |
 | F1–F12 | load preset · **2× = save** |
 | \` | lens outlines · `\` render scale · ⇪ freeze |
-| PgUp/PgDn | beat sensitivity · Home hue reset · End object on/off |
+| PgUp/PgDn | beat sensitivity · Home hue reset · End removes all lenses |
 | anything else | random glitch hit · **pinch fingers** = hit |
 | **ESC** | **exit** |
+
+### Mouse: thick magnifier lenses
+
+The cursor shows while you move the mouse and hides after 2.5 s.
+- **Click** an empty spot to drop a lens (max 4; the oldest goes). Drag to move it.
+- **Wheel** = magnification (1–6×) · **⇧/⌃ wheel** = size · **⌥ wheel** = fisheye / thickness · **⌘ wheel** = how much it pulses to the music.
+- **Double-click** or **right-click** removes a lens. With R selected, ↑↓ change magnification and ←→ change size.
 
 ### Combos (fast sequences, < 0.55 s apart)
 
@@ -112,10 +115,10 @@ Combos are shown visually (flash, aberration and glitch hit), with no captions. 
 
 ## Files
 
-- `web/js/shaders.js`: scene (camera, region FX, raymarched object, visualizer, blend modes, feedback), bokeh gather, post FX
+- `web/js/shaders.js`: scene (camera, region FX, 3D layers, visualizer, blend modes, feedback), bokeh gather, post FX
 - `web/js/main.js`: state, keys, multi-tap, combos, auto VJ, lens layouts, render loop, HUD
 - `web/js/audio.js`: mic FFT and band-split beat detector (port of obsFxLens)
-- `web/js/tracker.js`: MediaPipe face, hands and pose, region masks, overlays
+- `web/js/tracker.js`: MediaPipe face and hands (with world landmarks), region masks, overlays
 - `web/js/layers.js`, `web/js/meshdata.js`: the face grid and 3D hand layers, Wingdings glyph atlas, canonical face mesh
 - `web/vendor/`: `@mediapipe/tasks-vision` bundle, wasm and models (Apache-2.0)
 - `native/VJSaver/main.swift`: kiosk host app (menu bar agent, idle timer, local server, WKWebView)

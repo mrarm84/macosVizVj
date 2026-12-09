@@ -262,7 +262,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKScript
             w.isOpaque = true
             w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
             w.isReleasedWhenClosed = false
-            w.acceptsMouseMovedEvents = false
+            w.acceptsMouseMovedEvents = true
             w.setFrame(screen.frame, display: true)
             if screen == main {
                 let v = VJWebView(frame: NSRect(origin: .zero, size: screen.frame.size), configuration: cfg)
@@ -285,8 +285,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKScript
         NSApp.presentationOptions = [.hideDock, .hideMenuBar, .disableProcessSwitching, .disableHideApplication, .disableAppleMenu, .disableSessionTermination]
         for w in windows { w.orderFrontRegardless() }
         if let v = web, let w = v.window { w.makeKeyAndOrderFront(nil); w.makeFirstResponder(v) }
-        NSCursor.hide()
-        NSCursor.setHiddenUntilMouseMoves(false)
+        // the page hides the cursor (CSS) and shows it while the mouse moves, for placing lenses
 
         // keep the screen on while the show runs; the system's display sleep then applies after ESC
         IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString,
@@ -311,7 +310,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKScript
         for w in windows { w.orderOut(nil); w.close() }
         windows.removeAll()
         NSApp.presentationOptions = []
-        NSCursor.unhide()
         if showOnly { NSApp.terminate(nil) }
         else { NSApp.setActivationPolicy(.accessory); NSApp.hide(nil) }
     }

@@ -33,14 +33,14 @@
 <script>
 // loader: no text, just a segmented progress ring that fills as GL, camera, mic and the models come up
 (() => {
-  const STEPS = ['gl', 'camera', 'mic', 'wasm', 'hands', 'face', 'pose'];
+  const STEPS = ['gl', 'camera', 'mic', 'wasm', 'hands', 'face'];
   const done = new Set();
   const el = document.getElementById('loader'), cv = el.querySelector('canvas'), x = cv.getContext('2d');
   const t0 = performance.now();
   let shown = 0, finished = false, outT = 0, raf = 0;
   const parts = Array.from({ length: 90 }, (_, i) => ({ a: Math.random() * 6.283, r: 0.55 + Math.random() * 0.9, s: (Math.random() - 0.5) * 1.4, z: Math.random() }));
   window.__loader = {
-    step(k) { if (k === 'models') ['wasm', 'hands', 'face', 'pose'].forEach(s => done.add(s)); else done.add(k); },
+    step(k) { if (k === 'models') ['wasm', 'hands', 'face'].forEach(s => done.add(s)); else done.add(k); },
   };
   function draw(now) {
     raf = requestAnimationFrame(draw);

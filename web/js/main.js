@@ -118,7 +118,6 @@ resize();
 // ============================================================ state
 const LV = [0, 0.35, 0.65, 1.0];
 const BLENDS = ['normal', 'add', 'subtract', 'multiply', 'screen', 'overlay', 'soft light', 'hard light', 'difference', 'exclusion', 'XOR', 'AND', 'OR', 'lighten', 'darken', 'dodge', 'burn', 'invert below'];
-const SHAPES = ['blob', 'torus', 'cube', 'octahedron', 'gyroid', 'menger', 'twister', 'metaballs', 'urchin', 'links'];
 const RFX = ['off', 'blur', 'pixelate', 'RGB glitch', '1-bit dither', 'game boy', 'posterize', 'thermal', 'invert', 'neon edges', 'halftone', 'CRT', 'solid', 'tint', 'VHS', 'soft glow'];
 
 const FX = {};
@@ -130,7 +129,7 @@ function def(code, id, label, variants, level = 0, variant = 0) {
 def('KeyQ', 'vhs', 'VHS', ['tape', 'worn', 'destroyed']);
 def('KeyW', 'glitch', 'DIGITAL GLITCH', ['blocks', 'tear', 'corrupt', 'quantize']);
 def('KeyE', 'aberr', 'ABERRATION', ['radial', 'split', 'wobble']);
-def('KeyR', 'lens', 'BEAT LENS', ['face focus', 'face + hands', 'tilt-shift', 'loupe', 'jump'], 1, 1);
+def('KeyR', 'lens', 'LENS', ['click lenses', 'face focus', 'face + hands', 'tilt-shift', 'loupe', 'jump'], 0, 0);
 def('KeyT', 'bokeh', 'BOKEH', ['round', 'blades', 'anamorphic', 'swirly', 'mirror donut', 'soft'], 1);
 def('KeyY', 'pixel', 'PIXELATE', ['square', 'scanline', 'chunky']);
 def('KeyU', 'poster', 'POSTERIZE', ['dither']);
@@ -138,26 +137,23 @@ def('KeyI', 'invert', 'INVERT', ['full', 'on beat', 'solar']);
 def('KeyO', 'mirror', 'MIRROR', ['left|right', 'top/bottom', 'quad', 'diagonal']);
 def('KeyP', 'kaleido', 'KALEIDOSCOPE', ['3', '4', '6', '8', '12'], 0, 2);
 def('KeyA', 'viz', 'VISUALIZER', ['bars', 'wave ring', 'bars + wave', 'EQ', 'orbit dots'], 2, 2);
-def('KeyD', 'disp', 'DISPLACE', ['wobble', 'spikes', 'ripple', 'wireframe'], 1);
 def('KeyF', 'feedback', 'FEEDBACK', ['trails', 'zoom', 'spin', 'echo hue'], 1);
 def('KeyG', 'layer', 'LAYER BLEND', BLENDS, 3);
 def('KeyH', 'overlay', 'OVERLAY', OVERLAYS);
-def('KeyJ', 'camera', 'CAMERA', ['color', 'mono', 'dim'], 3);
+def('KeyJ', 'camera', 'CAMERA', ['color', 'mono', 'dim'], 0);
 def('KeyK', 'warp', 'HAND WARP', ['swirl', 'bulge', 'ripple']);
-def('KeyL', 'chrome', 'CHROME OBJECT', ['mirror', 'glass', 'x-ray']);
 def('KeyZ', 'palette', 'PALETTE', ['game boy', 'CGA', 'thermal', 'sepia', 'neon duo', '1-bit', 'amber']);
-def('KeyX', 'edge', 'EDGES', ['neon', 'white', 'ink']);
 def('KeyC', 'crt', 'CRT', ['curved', 'flat', 'fishbowl']);
 def('KeyV', 'smear', 'DATAMOSH', ['horizontal', 'vertical', 'melt']);
 def('KeyB', 'bloom', 'BLOOM', ['glow', 'streak', 'haze'], 1);
 def('KeyN', 'noise', 'NOISE', ['grain', 'snow', 'dust'], 1);
 def('KeyM', 'strobe', 'STROBE', ['white', 'invert', 'color']);
-def('Alt+KeyF', 'face3d', 'FACE GRID', MATERIALS, 2, 0);
-def('Alt+KeyH', 'hand3d', 'HAND 3D', MATERIALS, 2, 0);
+def('KeyD', 'face3d', 'FACE MESH', MATERIALS, 3, 0);
+def('KeyL', 'hand3d', 'HANDS 3D', MATERIALS, 3, 1);
 
 const S = {
-  time: 0, speed: 1, hue: 0, hueSpin: 0, objScale: 1, objOn: 1,
-  shapeA: 0, shapeB: 0, morph: 1, morphAuto: false, explode: 0,
+  time: 0, speed: 1, hue: 0, hueSpin: 0, objScale: 1,
+  explode: 0, lenses: [], selLens: -1, mouseT: -1e9, drag: null,
   rot: [0, 0, 0], spin: 1, spinBoost: 0,
   rfx: 0, rfxLevel: 2, rfxBurst: 0, region: 1, regionInv: false, rfxAuto: false,
   fbZoom: 0, fbRot: 0, tunnel: 0,
@@ -214,19 +210,6 @@ function strobeTap(f, n, m) {
   else { S.strobeRapid = 3; f.variant = 1; toast('RAPID INVERT STROBE'); }
 }
 
-function setShape(k, quick) {
-  if (k === S.shapeB) return;
-  S.shapeA = S.shapeB; S.shapeB = k; S.morph = quick ? 1 : 0;
-  toast('OBJECT: ' + SHAPES[k]);
-}
-function shapeTap(n, m) {
-  select('disp');
-  if (m.shiftKey) return setShape((S.shapeB + SHAPES.length - 1) % SHAPES.length);
-  if (n === 1) setShape((S.shapeB + 1) % SHAPES.length);
-  else if (n === 2) { let k; do k = (Math.random() * SHAPES.length) | 0; while (k === S.shapeB); setShape(k); }
-  else if (n === 3) { S.explode = 1; FX.disp.burst = 1.5; toast('OBJECT EXPLODE'); }
-  else { S.morphAuto = !S.morphAuto; toast('AUTO MORPH ' + (S.morphAuto ? 'on' : 'off')); }
-}
 
 function rfxTap(k, n, m) {
   if (m.shiftKey && k <= 5) k = 10 + k;   // shift+1..5 -> CRT, solid, tint, VHS, soft glow
@@ -271,7 +254,7 @@ function drop() {
 }
 
 function randomize(hard) {
-  const pool = ['vhs', 'glitch', 'aberr', 'pixel', 'poster', 'invert', 'mirror', 'kaleido', 'disp', 'feedback', 'overlay', 'warp', 'chrome', 'palette', 'edge', 'crt', 'smear', 'bloom', 'noise'];
+  const pool = ['vhs', 'glitch', 'aberr', 'pixel', 'poster', 'invert', 'mirror', 'kaleido', 'feedback', 'overlay', 'warp', 'palette', 'crt', 'smear', 'bloom', 'noise'];
   for (const id of pool) {
     const f = FX[id];
     const p = hard ? 0.45 : 0.22;
@@ -280,9 +263,9 @@ function randomize(hard) {
   }
   FX.viz.variant = (Math.random() * 5) | 0;
   FX.layer.variant = Math.random() < 0.5 ? 0 : (Math.random() * BLENDS.length) | 0;
-  FX.lens.variant = (Math.random() * 5) | 0;
   FX.bokeh.variant = (Math.random() * 6) | 0;
-  setShape((Math.random() * SHAPES.length) | 0);
+  FX.face3d.variant = (Math.random() * MATERIALS.length) | 0;
+  FX.hand3d.variant = (Math.random() * MATERIALS.length) | 0;
   S.rfx = Math.random() < 0.4 ? 1 + ((Math.random() * 15) | 0) : 0;
   S.region = 1 + ((Math.random() * (REGIONS.length - 1)) | 0);
   S.hue = Math.random();
@@ -291,9 +274,9 @@ function randomize(hard) {
 
 function resetFx(full) {
   for (const f of Object.values(FX)) { f.level = 0; f.burst = 0; }
-  FX.viz.level = 2; FX.camera.level = 3; FX.layer.level = 3; FX.layer.variant = 0; FX.lens.level = 1; FX.bokeh.level = 1; FX.face3d.level = 2; FX.hand3d.level = 2;
+  FX.viz.level = 2; FX.camera.level = 0; FX.layer.level = 3; FX.layer.variant = 0; FX.lens.level = 0; FX.bokeh.level = 1; FX.face3d.level = 3; FX.hand3d.level = 3;
   S.rfx = 0; S.regionInv = false; S.rfxAuto = false; S.hueSpin = 0; S.tunnel = 0; S.freeze = false; S.fbZoom = 0; S.fbRot = 0;
-  if (full) { S.objScale = 1; S.speed = 1; S.hue = 0; S.spin = 1; setShape(0, true); FX.disp.level = 1; FX.feedback.level = 1; FX.bloom.level = 1; }
+  if (full) { S.objScale = 1; S.speed = 1; S.hue = 0; S.spin = 1; S.lenses = []; FX.face3d.variant = 0; FX.hand3d.variant = 1; FX.feedback.level = 1; FX.bloom.level = 1; }
   comboBanner(full ? 'FULL RESET' : 'CLEAN', 'RESET');
 }
 
@@ -301,12 +284,11 @@ function resetFx(full) {
 function snapshot() {
   const fx = {};
   for (const f of Object.values(FX)) fx[f.id] = [f.level, f.variant];
-  return { fx, rfx: S.rfx, rfxLevel: S.rfxLevel, region: S.region, regionInv: S.regionInv, shape: S.shapeB, hue: S.hue, objScale: S.objScale, speed: S.speed };
+  return { fx, rfx: S.rfx, rfxLevel: S.rfxLevel, region: S.region, regionInv: S.regionInv, hue: S.hue, objScale: S.objScale, speed: S.speed };
 }
 function loadSnap(s) {
   for (const id in s.fx) if (FX[id]) { FX[id].level = s.fx[id][0]; FX[id].variant = s.fx[id][1]; }
   Object.assign(S, { rfx: s.rfx, rfxLevel: s.rfxLevel, region: s.region, regionInv: s.regionInv, hue: s.hue, objScale: s.objScale, speed: s.speed });
-  setShape(s.shape);
 }
 function presetTap(i, n) {
   const key = 'vjsaver.preset.' + i;
@@ -317,7 +299,7 @@ function presetTap(i, n) {
 }
 
 function randomHit() {
-  const pool = ['glitch', 'aberr', 'vhs', 'smear', 'invert', 'pixel', 'edge'];
+  const pool = ['glitch', 'aberr', 'vhs', 'smear', 'invert', 'pixel'];
   const f = FX[pool[(Math.random() * pool.length) | 0]];
   f.burst = Math.max(f.burst, 0.9);
   S.kick = 0.7; S.seed = Math.random() * 100;
@@ -327,11 +309,11 @@ function randomHit() {
 // ============================================================ combos (key sequences)
 const COMBOS = [
   { seq: ['KeyQ', 'KeyW', 'KeyE'], name: 'SIGNAL LOSS', fn() { for (const id of ['vhs', 'glitch', 'aberr']) { FX[id].level = 3; FX[id].burst = 1.5; } FX.vhs.variant = 2; FX.noise.burst = 1.5; FX.noise.variant = 1; } },
-  { seq: ['KeyR', 'KeyT', 'KeyY'], name: 'FOCUS PULL', fn() { FX.lens.level = 3; FX.lens.variant = 4; FX.bokeh.level = 3; FX.bokeh.burst = 1; FX.bokeh.variant = (FX.bokeh.variant + 1) % 6; lensBurst = 1.5; } },
+  { seq: ['KeyR', 'KeyT', 'KeyY'], name: 'FOCUS PULL', fn() { FX.lens.level = 3; FX.lens.variant = 5; FX.bokeh.level = 3; FX.bokeh.burst = 1; FX.bokeh.variant = (FX.bokeh.variant + 1) % 6; lensBurst = 1.5; } },
   { seq: ['KeyA', 'KeyS', 'KeyD', 'KeyF'], name: 'THE DROP', fn() { drop(); FX.kaleido.level = 2; FX.kaleido.burst = 1; S.strobeRapid = 1; } },
-  { seq: ['KeyZ', 'KeyX', 'KeyC'], name: 'ARCADE MODE', fn() { FX.palette.level = 1; FX.palette.variant = 0; FX.pixel.level = 2; FX.pixel.variant = 0; FX.crt.level = 3; FX.crt.variant = 0; FX.edge.level = 0; } },
+  { seq: ['KeyZ', 'KeyX', 'KeyC'], name: 'ARCADE MODE', fn() { FX.palette.level = 1; FX.palette.variant = 0; FX.pixel.level = 2; FX.pixel.variant = 0; FX.crt.level = 3; FX.crt.variant = 0; } },
   { seq: ['KeyF', 'KeyG', 'KeyH'], name: 'ECHO CHAMBER', fn() { FX.feedback.level = 3; FX.feedback.variant = 3; FX.layer.variant = 8; FX.overlay.level = 3; FX.overlay.variant = 4; } },
-  { seq: ['KeyJ', 'KeyK', 'KeyL'], name: 'MIRROR WORLD', fn() { FX.mirror.level = 1; FX.mirror.variant = 2; FX.kaleido.level = 2; FX.kaleido.variant = 4; FX.chrome.level = 3; FX.chrome.variant = 0; } },
+  { seq: ['KeyJ', 'KeyK', 'KeyL'], name: 'MIRROR WORLD', fn() { FX.mirror.level = 1; FX.mirror.variant = 2; FX.kaleido.level = 2; FX.kaleido.variant = 4; FX.face3d.level = 3; FX.face3d.variant = 4; FX.hand3d.variant = 4; } },
   { seq: ['KeyU', 'KeyI', 'KeyO', 'KeyP'], name: 'ACID TRIP', fn() { S.hueSpin = 0.25; FX.kaleido.level = 2; FX.feedback.level = 3; FX.feedback.variant = 3; FX.palette.level = 1; FX.palette.variant = 4; FX.invert.level = 0; FX.mirror.level = 0; FX.poster.level = 0; } },
   { seq: ['KeyP', 'KeyO', 'KeyI', 'KeyU'], name: 'CLEAN CUT', fn() { resetFx(false); } },
   { seq: ['KeyV', 'KeyB', 'KeyN', 'KeyM'], name: 'MELTDOWN', fn() { FX.smear.level = 3; FX.smear.variant = 2; FX.smear.burst = 1; FX.bloom.level = 3; FX.noise.level = 2; FX.noise.variant = 1; FX.strobe.level = 2; FX.strobe.variant = 2; } },
@@ -339,7 +321,7 @@ const COMBOS = [
   { seq: ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown'], name: 'HYPERSPACE', fn() { S.tunnel = 3; FX.aberr.burst = 1.5; FX.bloom.burst = 1.5; FX.feedback.level = 3; FX.feedback.variant = 1; } },
   { seq: ['KeyQ', 'KeyA', 'KeyZ'], name: 'TAPE DECK', fn() { FX.vhs.level = 2; FX.vhs.variant = 1; FX.crt.level = 2; FX.crt.variant = 0; FX.noise.level = 2; FX.noise.variant = 0; FX.palette.level = 0; } },
   { seq: ['KeyW', 'KeyA', 'KeyS', 'KeyD'], name: 'SPIN CYCLE', fn() { S.spinBoost = 4; FX.warp.level = 3; FX.warp.variant = 0; } },
-  { seq: ['KeyH', 'KeyJ', 'KeyK', 'KeyL'], name: 'HANDS UP', fn() { FX.overlay.level = 3; FX.overlay.variant = 0; FX.warp.level = 2; S.rfx = 7; S.region = 9; FX.lens.level = 2; FX.lens.variant = 3; } },
+  { seq: ['KeyH', 'KeyJ', 'KeyK', 'KeyL'], name: 'HANDS UP', fn() { FX.overlay.level = 3; FX.overlay.variant = 0; FX.warp.level = 2; S.rfx = 7; S.region = 7; FX.lens.level = 2; FX.lens.variant = 4; } },
   { seq: ['Comma', 'Period', 'Comma', 'Period'], name: 'REGION ROULETTE', fn() { S.region = 1 + ((Math.random() * (REGIONS.length - 1)) | 0); S.rfx = 1 + ((Math.random() * 15) | 0); } },
   { seq: ['KeyE', 'KeyW', 'KeyQ'], name: 'REWIND', fn() { FX.vhs.level = 3; FX.vhs.variant = 2; FX.vhs.burst = 2; S.speed = -Math.abs(S.speed); setTimeout(() => { S.speed = Math.abs(S.speed); }, 1800); } },
   { seq: ['KeyM', 'KeyN', 'KeyB', 'KeyV'], name: 'COOL DOWN', fn() { for (const id of ['smear', 'bloom', 'noise', 'strobe', 'glitch']) { FX[id].level = 0; FX[id].burst = 0; } } },
@@ -383,6 +365,14 @@ function adjustSelected(code, m) {
   }
   const f = FX[S.selected];
   if (!f) return;
+  const L = S.lenses[S.selLens];
+  if (f.id === 'lens' && L) {
+    if (code === 'ArrowUp') L.mag = Math.min(6, L.mag * 1.12);
+    if (code === 'ArrowDown') L.mag = Math.max(1, L.mag / 1.12);
+    if (code === 'ArrowRight') L.r = Math.min(0.6, L.r * 1.1);
+    if (code === 'ArrowLeft') L.r = Math.max(0.04, L.r / 1.1);
+    return;
+  }
   if (code === 'ArrowUp') { if (f.level < 3) f.level++; else f.burst = Math.min(2, f.burst + 0.4); }
   if (code === 'ArrowDown') { f.level = Math.max(0, f.level - 1); f.burst = 0; }
   if (code === 'ArrowRight') { f.variant = (f.variant + 1) % f.variants.length; if (!f.level) f.level = 2; }
@@ -395,11 +385,9 @@ function layerKey(code, n, m) {
   if (id) return fxTap(FX[id], n, { shiftKey: m.shiftKey, altKey: false }), true;
   const step = m.shiftKey ? -1 : 1, nb = 18;
   switch (code) {
-    case 'KeyB': S.faceBlend = (S.faceBlend + step + nb) % nb; if (!FX.face3d.level) FX.face3d.level = 2; return true;
     case 'KeyN': S.handBlend = (S.handBlend + step + nb) % nb; if (!FX.hand3d.level) FX.hand3d.level = 2; return true;
     case 'KeyO': S.handsAbove = !S.handsAbove; return true;
     case 'KeyG': S.layerGrid = [1, 1.6, 0.6][([1, 1.6, 0.6].indexOf(S.layerGrid) + 1) % 3]; return true;
-    case 'KeyS': if (n >= 2) { layers.reshuffleGlyphs(); S.glyphs = true; } else S.glyphs = !S.glyphs; return true;
   }
   return false;
 }
@@ -407,7 +395,8 @@ function layerKey(code, n, m) {
 function handleKey(code, n, m) {
   if (m.altKey && layerKey(code, n, m)) return;
   if (KEYFX[code]) return fxTap(FX[KEYFX[code]], n, m);
-  if (code === 'KeyS') return shapeTap(n, m);
+  if (code === 'KeyS') { if (n >= 2) { layers.reshuffleGlyphs(); S.glyphs = true; S.glyphSeed++; } else S.glyphs = !S.glyphs; return; }
+  if (code === 'KeyX') { S.faceBlend = (S.faceBlend + (m.shiftKey ? 17 : 1)) % 18; if (n >= 3) S.faceBlend = (Math.random() * 18) | 0; if (!FX.face3d.level) FX.face3d.level = 3; return; }
   const dm = code.match(/^(?:Digit|Numpad)(\d)$/);
   if (dm) { const d = +dm[1]; return rfxTap(d === 0 ? 10 : d, n, m); }
   const fm = code.match(/^F(\d+)$/);
@@ -420,8 +409,8 @@ function handleKey(code, n, m) {
     case 'ArrowUp': case 'ArrowDown': case 'ArrowLeft': case 'ArrowRight': return adjustSelected(code, m);
     case 'Minus': case 'NumpadSubtract': S.speed = Math.max(0.1, S.speed / 1.25); return toast('SPEED ' + S.speed.toFixed(2));
     case 'Equal': case 'NumpadAdd': S.speed = Math.min(6, S.speed * 1.25); return toast('SPEED ' + S.speed.toFixed(2));
-    case 'BracketLeft': S.objScale = Math.max(0.25, S.objScale / 1.15); return toast('OBJECT SIZE ' + S.objScale.toFixed(2));
-    case 'BracketRight': S.objScale = Math.min(2.2, S.objScale * 1.15); return toast('OBJECT SIZE ' + S.objScale.toFixed(2));
+    case 'BracketLeft': S.objScale = Math.max(0.25, S.objScale / 1.15); return;
+    case 'BracketRight': S.objScale = Math.min(2.2, S.objScale * 1.15); return;
     case 'Semicolon': S.fbZoom = m.shiftKey ? Math.max(-0.04, S.fbZoom - 0.01) : Math.min(0.08, S.fbZoom + 0.01); if (!FX.feedback.level) FX.feedback.level = 2; return toast('FEEDBACK ZOOM ' + S.fbZoom.toFixed(2));
     case 'Quote': S.fbRot = m.shiftKey ? S.fbRot - 0.01 : S.fbRot + 0.01; if (n >= 2) S.fbRot = 0; if (!FX.feedback.level) FX.feedback.level = 2; return toast('FEEDBACK ROTATE ' + S.fbRot.toFixed(2));
     case 'Comma': return regionStep(-1, n);
@@ -438,7 +427,7 @@ function handleKey(code, n, m) {
     case 'AltLeft': case 'AltRight': FX.smear.burst = Math.max(FX.smear.burst, 0.4); return;
     case 'MetaLeft': case 'MetaRight': FX.invert.burst = Math.max(FX.invert.burst, 0.3); return;
     case 'Home': S.hue = 0; return toast('HUE RESET');
-    case 'End': S.objOn = S.objOn ? 0 : 1; return toast('OBJECT ' + (S.objOn ? 'on' : 'off'));
+    case 'End': S.lenses = []; S.selLens = -1; return;
     case 'PageUp': audio.sensitivity = Math.min(3, audio.sensitivity * 1.25); return toast('BEAT SENSITIVITY ' + audio.sensitivity.toFixed(2));
     case 'PageDown': audio.sensitivity = Math.max(0.3, audio.sensitivity / 1.25); return toast('BEAT SENSITIVITY ' + audio.sensitivity.toFixed(2));
   }
@@ -471,11 +460,55 @@ addEventListener('keydown', (e) => {
 }, true);
 addEventListener('keyup', (e) => e.preventDefault(), true);
 addEventListener('contextmenu', (e) => e.preventDefault());
-addEventListener('mousedown', () => {
-  audio.resume();
-  if (!window.webkit?.messageHandlers?.vj && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
-  beatHit(1);
+// ---- mouse: click to drop thick magnifier lenses (max 4), drag to move, wheel to tune,
+// double-click / right-click removes. Cursor shows only while the mouse moves.
+const MAXL = 4;
+function mouseUv(e) { return [e.clientX / innerWidth, 1 - e.clientY / innerHeight]; }
+function lensAt(u) {
+  const asp = innerWidth / innerHeight;
+  let best = -1, bd = 1e9;
+  S.lenses.forEach((L, i) => { const d = Math.hypot((u[0] - L.x) * asp, u[1] - L.y) / L.r; if (d < 1.05 && d < bd) { bd = d; best = i; } });
+  return best;
+}
+function wakeMouse() { S.mouseT = performance.now(); document.body.style.cursor = 'crosshair'; }
+addEventListener('mousemove', (e) => {
+  wakeMouse();
+  if (S.drag) { const u = mouseUv(e); const L = S.lenses[S.drag.i]; if (L) { L.x = u[0] - S.drag.dx; L.y = u[1] - S.drag.dy; } }
 });
+addEventListener('mousedown', (e) => {
+  audio.resume();
+  wakeMouse();
+  if (!window.webkit?.messageHandlers?.vj && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+  const u = mouseUv(e);
+  let i = lensAt(u);
+  if (e.button === 2) { if (i >= 0) { S.lenses.splice(i, 1); S.selLens = -1; } return; }
+  if (i < 0) {
+    if (S.lenses.length >= MAXL) S.lenses.shift();
+    const k = S.lenses.length;
+    S.lenses.push({ x: u[0], y: u[1], r: 0.15, mag: 2.2, dist: 0.55, ca: 1.0, rim: 1.2, pulse: 1, band: ['bass', 'mid', 'high', 'full'][k % 4], born: performance.now() / 1000 });
+    i = S.lenses.length - 1;
+    FX.lens.level = Math.max(FX.lens.level, 2); FX.lens.variant = 0;
+  }
+  S.selLens = i; select('lens');
+  const L = S.lenses[i];
+  S.drag = { i, dx: u[0] - L.x, dy: u[1] - L.y };
+});
+addEventListener('mouseup', () => { S.drag = null; });
+addEventListener('dblclick', (e) => { const i = lensAt(mouseUv(e)); if (i >= 0) { S.lenses.splice(i, 1); S.selLens = -1; } });
+addEventListener('wheel', (e) => {
+  e.preventDefault();
+  wakeMouse();
+  let i = lensAt(mouseUv(e));
+  if (i < 0) i = S.selLens;
+  const L = S.lenses[i];
+  if (!L) return;
+  S.selLens = i;
+  const k = Math.exp(-e.deltaY * 0.0025);
+  if (e.shiftKey || e.ctrlKey) L.r = Math.min(0.6, Math.max(0.04, L.r * k));
+  else if (e.altKey) L.dist = Math.min(2, Math.max(-1.5, L.dist + (k - 1) * 2));
+  else if (e.metaKey) L.pulse = Math.min(3, Math.max(0, L.pulse * k));
+  else L.mag = Math.min(6, Math.max(1, L.mag * k));
+}, { passive: false });
 
 // ============================================================ beats -> auto VJ, lens envelopes, region roulette
 let lastBass = 0;
@@ -489,7 +522,7 @@ audio.onBeat((band, count) => {
     lastBass = S.realT;
     S.kick = Math.max(S.kick, 0.8);
     lensBeat(0);
-    if (L === 4) { lensBeat(count % 3); }
+    if (L === 5) { lensBeat(count % 3); }
     if (S.rfxAuto && count % 2 === 0) S.rfx = 1 + (count / 2 | 0) % 15;
     if (count % 4 === 0) S.glyphSeed++;
     autoStep(count);
@@ -502,16 +535,15 @@ audio.onBeat((band, count) => {
 let virtualBeat = 0, vbCount = 0;
 function autoStep(n) {
   if (!S.auto || performance.now() < S.autoPause) return;
-  const pool = ['vhs', 'glitch', 'aberr', 'pixel', 'invert', 'mirror', 'kaleido', 'disp', 'feedback', 'overlay', 'warp', 'chrome', 'palette', 'edge', 'crt', 'smear', 'bloom', 'noise', 'poster'];
+  const pool = ['vhs', 'glitch', 'aberr', 'pixel', 'invert', 'mirror', 'kaleido', 'feedback', 'overlay', 'warp', 'palette', 'crt', 'smear', 'bloom', 'noise', 'poster'];
   const active = pool.filter(id => FX[id].level > 0);
   if (n % 4 === 0 && Math.random() < 0.55) {
     if (active.length > 4 || (active.length && Math.random() < 0.35)) { const f = FX[active[(Math.random() * active.length) | 0]]; f.level = 0; }
     else { const f = FX[pool[(Math.random() * pool.length) | 0]]; f.level = 1 + ((Math.random() * 3) | 0); f.variant = (Math.random() * f.variants.length) | 0; }
   }
   if (Math.random() < 0.12) { const f = FX[['glitch', 'aberr', 'vhs', 'smear', 'invert'][(Math.random() * 5) | 0]]; f.burst = 0.8; }
-  if (n % 16 === 0) setShape((S.shapeB + 1 + ((Math.random() * 3) | 0)) % SHAPES.length);
   if (n % 8 === 0 && Math.random() < 0.35) { S.rfx = Math.random() < 0.3 ? 0 : 1 + ((Math.random() * 15) | 0); S.region = 1 + ((Math.random() * (REGIONS.length - 1)) | 0); }
-  if (n % 32 === 0) { FX.lens.variant = (FX.lens.variant + 1) % 5; FX.bokeh.variant = (Math.random() * 6) | 0; }
+  if (n % 32 === 0) FX.bokeh.variant = (Math.random() * 6) | 0;
   if (n % 24 === 0 && Math.random() < 0.5) FX.viz.variant = (Math.random() * 5) | 0;
   if (n % 12 === 0 && Math.random() < 0.3) FX.layer.variant = Math.random() < 0.5 ? 0 : [1, 4, 8, 9, 13, 10][(Math.random() * 6) | 0];
   if (n % 64 === 0) S.hue = Math.random();
@@ -542,8 +574,15 @@ function updateLenses(t) {
   const hand = (k) => { const h = tracker.handInfo(k); return h[3] ? { x: h[0], y: h[1], r: Math.max(0.06, tracker.handSize(k) * 0.75), p: h[2] } : null; };
   const orbit = (k, rad = 0.26) => { const a = jumpIdx[k] * 2.39996; return { x: 0.5 + Math.cos(a) * rad * H / W, y: 0.5 + Math.sin(a) * rad }; };
   const center = face || { x: 0.5, y: 0.5, r: 0.24, ang: 0 };
-  const L = f.variant;
-  if (L === 0) {
+  const L = f.variant - 1;
+  if (L === -1) {
+    S.lenses.forEach((U, i) => {
+      const lv = audio.level[U.band] || 0, fl = audio.flash[U.band] || 0;
+      const pr = U.pulse * (0.6 + 0.4 * Math.min(1, lv));
+      const sel = i === S.selLens && performance.now() - S.mouseT < 2500;
+      setLens(i, { x: U.x, y: U.y, r: U.r * (1 + 0.14 * pr * fl + 0.05 * S.kick), feather: 0.05, focus: 1, mag: U.mag * (1 + 0.22 * pr * fl), dist: U.dist, ca: U.ca * (1 + fl * 0.5), rim: U.rim + (sel ? 0.6 : 0), hue: i * 0.25 });
+    });
+  } else if (L === 0) {
     setLens(0, { x: center.x, y: center.y, r: center.r * (1 + 0.15 * S.kick), aspect: 0.8, angle: center.ang || 0, focus: envFocus(0, 0.35), rim: 0.3 * lv, ca: 0.4 });
   } else if (L === 1) {
     setLens(0, { x: center.x, y: center.y, r: center.r, aspect: 0.8, angle: center.ang || 0, focus: envFocus(0, 0.3), rim: 0.25 });
@@ -594,23 +633,24 @@ function renderHud(now, fps) {
   const st = $('helpStats');
   if (st && $('help').classList.contains('show')) {
     const on = Object.values(FX).filter(f => f.level).map(f => `${f.label.toLowerCase()} (${f.variants[f.variant]})`).join(' · ');
-    st.textContent = `${fps | 0} fps · ${audio.ok ? 'mic' : 'synth beat'}${audio.bpm ? ' ' + audio.bpm + ' bpm' : ''} · ${tracker.status} · ${S.auto ? 'auto VJ' : 'manual'} · object ${SHAPES[S.shapeB]} · face blend ${BLENDS[S.faceBlend]} · hand blend ${BLENDS[S.handBlend]} · on: ${on}`;
+    st.textContent = `${fps | 0} fps · ${audio.ok ? 'mic' : 'synth beat'}${audio.bpm ? ' ' + audio.bpm + ' bpm' : ''} · ${tracker.status} · ${S.auto ? 'auto VJ' : 'manual'} · lenses ${S.lenses.length} · face blend ${BLENDS[S.faceBlend]} · hand blend ${BLENDS[S.handBlend]} · on: ${on}`;
   }
 }
 // help sheet
 $('help').innerHTML = `<h1>VJ SAVER — keys</h1><p>ESC is the only way out. Tap = on/off · double tap = next variant · triple = burst · 4+ = overdrive · hold = ramp up · ⇧ = lower · ⌥ = raise</p>
 <div class="cols">${Object.values(FX).map(f => `<div><kbd>${keyLabel(f.code)}</kbd>${f.label} <em>${f.variants.slice(0, 5).join(' / ')}${f.variants.length > 5 ? '…' : ''}</em></div>`).join('')}
-<div><kbd>S</kbd>OBJECT shape · 2× random · 3× explode · 4× auto-morph</div>
+<div><kbd>S</kbd>symbols on/off · 2× new symbols <kbd>X</kbd>face blend mode (⇧ back · 3× random)</div>
+<div><kbd>CLICK</kbd>drop a thick magnifier lens (max 4) · drag to move · wheel = magnification · ⇧wheel = size · ⌥wheel = fisheye · ⌘wheel = pulse · double/right-click removes · <kbd>End</kbd> clears · with R selected: ↑↓ magnification ←→ size</div>
 <div><kbd>1-0</kbd>REGION FX (blur, pixel, RGB glitch, dither, game boy, posterize, thermal, invert, neon edges, halftone) · ⇧1-5: CRT, solid, tint, VHS, glow</div>
 <div><kbd>, .</kbd>region (face, skin, eyes, mouth, eye bar, body, hands…) · <kbd>/</kbd> invert region</div>
 <div><kbd>SPACE</kbd>beat hit · 2× invert · 3× DROP · 4 even taps = BEAT LOCK</div>
 <div><kbd>⏎</kbd>shuffle · 2× chaos <kbd>⌫</kbd> clean · 2× full reset <kbd>TAB</kbd> auto VJ</div>
 <div><kbd>←→↑↓</kbd>tune selected FX · ⇧ arrows: spin / hue</div>
-<div><kbd>- =</kbd>speed <kbd>[ ]</kbd>object size <kbd>; '</kbd>feedback zoom / rotate</div>
-<div><kbd>⌥B ⌥N</kbd>face / hand layer blend mode (18, ⇧ back) <kbd>⌥O</kbd>hands above/below face</div>
-<div><kbd>⌥G</kbd>grid density <kbd>⌥S</kbd>symbols on/off · 2× new symbols</div>
+<div><kbd>- =</kbd>speed <kbd>[ ]</kbd>visualizer size <kbd>; '</kbd>feedback zoom / rotate</div>
+<div><kbd>⌥N</kbd>hand layer blend mode (18, ⇧ back) <kbd>⌥O</kbd>hands above/below face</div>
+<div><kbd>⌥G</kbd>grid density</div>
 <div><kbd>F1-F12</kbd>preset · 2× save <kbd>\`</kbd>lens outlines <kbd>\\</kbd>render scale <kbd>⇪</kbd>freeze</div>
-<div><kbd>PgUp/Dn</kbd>beat sensitivity <kbd>Home</kbd>hue reset <kbd>End</kbd>object on/off · any other key = random hit · pinch fingers = hit</div>
+<div><kbd>PgUp/Dn</kbd>beat sensitivity <kbd>Home</kbd>hue reset · any other key = random hit · pinch fingers = hit</div>
 </div><h2>Combos (fast sequences)</h2><div class="cols">${COMBOS.map(c => `<div><kbd>${c.seq.map(s => s.replace(/Key|Digit/, '').replace('Arrow', '').replace('Comma', ',').replace('Period', '.')).join(' ')}</kbd>${c.name}</div>`).join('')}</div><p id="helpStats" class="stats"></p>`;
 
 // ============================================================ main loop
@@ -635,14 +675,13 @@ function frame(nowMs) {
   for (const f of Object.values(FX)) f.burst *= k;
   S.kick *= Math.exp(-dt * 6);
   S.explode *= Math.exp(-dt * 2.5);
+  if (performance.now() - S.mouseT > 2500 && document.body.style.cursor !== 'none') document.body.style.cursor = 'none';
   S.tunnel *= Math.exp(-dt * 0.9);
   S.spinBoost *= Math.exp(-dt * 0.5);
   S.rfxBurst *= k;
   lensBurst *= Math.exp(-dt * 2);
   S.strobeRapid = Math.max(0, S.strobeRapid - dt);
   S.hue = (S.hue + S.hueSpin * dt + 1) % 1;
-  if (S.morph < 1) S.morph = Math.min(1, S.morph + dt * 1.4);
-  if (S.morphAuto && S.morph >= 1 && Math.random() < dt * 0.5) setShape((S.shapeB + 1) % SHAPES.length);
   const bass = audio.level.bass, mid = audio.level.mid, high = audio.level.high;
   S.energy = Math.min(1, (performance.now() - S.lastHit < 1500 ? S.chain : 0) / 24);
 
@@ -655,13 +694,12 @@ function frame(nowMs) {
   // tracking
   const camAsp = hasCam && video.videoWidth ? video.videoWidth / video.videoHeight : 16 / 9;
   tracker.setView(W / H, camAsp);
-  const regionNeedsFace = [1, 2, 3, 4, 5, 6, 8, 10].includes(S.region);
+  const regionNeedsFace = [1, 2, 3, 4, 5, 6, 8].includes(S.region);
   const ovl = FX.overlay.level ? FX.overlay.variant : -1;
-  const lensNeedsFace = FX.lens.level && [0, 1, 2, 3].includes(FX.lens.variant);
+  const lensNeedsFace = FX.lens.level && [1, 2, 3, 4].includes(FX.lens.variant);
   tracker.update(video, nowMs, {
     face: (S.rfx && regionNeedsFace) || (ovl >= 1) || lensNeedsFace || FX.face3d.level > 0,
     hands: true,
-    pose: (S.rfx && (S.region === 7 || S.region === 8)) || ovl === 0 || ovl === 4,
   });
   if (S.rfx) {
     tracker.drawMask(S.region, 1);
@@ -715,9 +753,7 @@ function frame(nowMs) {
     uCamAspect: camAsp, uHasCam: hasCam ? 1 : 0, uCamOn: LV[FX.camera.level], uCamMode: FX.camera.variant,
     uRFx: S.rfx, uRAmt: [0, 14, 32, 64][S.rfxLevel] * (1 + S.rfxBurst), uRStr: 1, uRInv: S.regionInv ? 1 : 0, uFxCol: fxCol,
     uHandA: hA, uHandB: hB, uWarp: amt(FX.warp), uWarpMode: FX.warp.variant,
-    uShapeA: S.shapeA, uShapeB: S.shapeB, uMorph: S.morph,
-    uDisp: amt(FX.disp) + S.explode, uDispMode: FX.disp.variant % 3, uWire: FX.disp.variant === 3 && FX.disp.level ? 1 : 0,
-    uObjScale: S.objScale * (1 + S.kick * 0.12 + S.explode * 0.5), uObjOn: S.objOn, uChrome: amt(FX.chrome), uChromeMode: FX.chrome.variant,
+    uObjScale: S.objScale * (1 + S.kick * 0.12 + S.explode * 0.5), uObjOn: 0,
     uRot: S.rot,
     uViz: FX.viz.level ? FX.viz.variant + 1 : 0, uVizAmt: amt(FX.viz) * 1.3,
     uBlend: FX.layer.variant, uLayerOp: Math.min(1, amt(FX.layer)),
@@ -735,8 +771,8 @@ function frame(nowMs) {
   const lensCommon = {
     uRes: [W, H], uTime: S.time, uL: lensU,
     uMaxCoc: H * (0.006 + 0.014 * Math.min(1.6, amt(FX.bokeh))) * (0.6 + 0.4 * Math.min(1, amt(FX.lens))),
-    uBgDefocus: 0.55 + 0.45 * Math.min(1, LV[FX.lens.level]),
-    uShowLens: S.showLens ? 1 : 0,
+    uBgDefocus: FX.lens.variant === 0 ? 0.25 * Math.min(1, amt(FX.bokeh)) : 0.55 + 0.45 * Math.min(1, LV[FX.lens.level]),
+    uShowLens: S.showLens || (FX.lens.variant === 0 && performance.now() - S.mouseT < 2500) ? 1 : 0,
   };
   if (lensOn) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, bok.fb);
@@ -772,7 +808,7 @@ function frame(nowMs) {
     uPixel: amt(FX.pixel), uPixelMode: FX.pixel.variant,
     uAberr: amt(FX.aberr) + e * 0.3, uAberrMode: FX.aberr.variant,
     uBloom: amt(FX.bloom), uBloomMode: FX.bloom.variant,
-    uEdge: amt(FX.edge), uEdgeMode: FX.edge.variant,
+    uEdge: 0,
     uPoster: amt(FX.poster), uPalette: FX.palette.level ? FX.palette.variant + 1 : 0,
     uNoise: amt(FX.noise), uNoiseMode: FX.noise.variant,
     uInvert: Math.min(1, invBeat + FX.invert.burst), uInvertMode: FX.invert.variant,
@@ -792,4 +828,4 @@ function hsl2rgb(h, s, l) {
 }
 
 requestAnimationFrame(frame);
-window.__vj = { FX, S, audio, tracker, progScene, gl };
+window.__vj = { FX, S, audio, tracker, progScene, gl, layers };

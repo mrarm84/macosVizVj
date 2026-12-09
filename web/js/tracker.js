@@ -1,6 +1,6 @@
-// MediaPipe face / hands / pose (same models as obsFxMediaPipe), run round-robin on the webcam,
+// MediaPipe face + hands (same models as obsFxMediaPipe), run round-robin on the webcam,
 // plus the region mask and the overlay layer (dots, mesh, skeletons, HUD brackets) drawn in screen space.
-import { FilesetResolver, HandLandmarker, FaceLandmarker, PoseLandmarker } from '../vendor/vision_bundle.mjs';
+import { FilesetResolver, HandLandmarker, FaceLandmarker } from '../vendor/vision_bundle.mjs';
 
 // ordered loops (canonical MediaPipe face mesh indices)
 const OVAL = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109];
@@ -9,16 +9,15 @@ const EYE_R = [263, 249, 390, 373, 374, 380, 381, 382, 362, 398, 384, 385, 386, 
 const LIPS = [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291, 409, 270, 269, 267, 0, 37, 39, 40, 185];
 const KEYPTS = [1, 33, 263, 61, 291, 199, 10, 152, 234, 454, 468, 473];
 const HAND_BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12], [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [0, 17], [17, 18], [18, 19], [19, 20]];
-const POSE_BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28], [27, 31], [28, 32], [15, 19], [16, 20], [0, 11], [0, 12]];
 
-export const REGIONS = ['whole frame', 'face (oval)', 'face skin', 'eyes', 'mouth', 'eyes + mouth', 'eye bar', 'body', 'face + body', 'hands', 'face + hands'];
+export const REGIONS = ['whole frame', 'face (oval)', 'face skin', 'eyes', 'mouth', 'eyes + mouth', 'eye bar', 'hands', 'face + hands'];
 export const OVERLAYS = ['skeleton', 'mesh dots', 'tessellation', 'HUD brackets', 'everything'];
 
 export class Tracker {
   constructor() {
     this.ready = false;
-    this.face = null; this.hands = []; this.pose = null;
-    this.tFace = 0; this.tHands = 0; this.tPose = 0;
+    this.face = null; this.hands = []; this.handsWorld = [];
+    this.tFace = 0; this.tHands = 0;
     this.turn = 0; this.lastVideoTime = -1;
     this.mask = document.createElement('canvas');
     this.mask.width = 320; this.mask.height = 180;
@@ -49,8 +48,6 @@ export class Tracker {
       prog('hands');
       this.faceLm = await mk(FaceLandmarker, 'face_landmarker.task', { numFaces: 1, minTrackingConfidence: 0.4 });
       prog('face');
-      this.poseLm = await mk(PoseLandmarker, 'pose_landmarker_lite.task', { numPoses: 1 });
-      prog('pose');
       this.tess = FaceLandmarker.FACE_LANDMARKS_TESSELATION;
       this.ready = true;
       this.status = 'tracking';
@@ -61,33 +58,29 @@ export class Tracker {
     }
   }
 
-  // need = { face, hands, pose }
+  // need = { face, hands }
   update(video, now, need) {
     if (!this.ready || !video || video.readyState < 2) return;
     if (video.currentTime === this.lastVideoTime) return;
     this.lastVideoTime = video.currentTime;
-    const order = ['hands', 'face', 'pose'].filter(k => need[k]);
+    const order = ['hands', 'face'].filter(k => need[k]);
     if (!order.length) return;
     const k = order[this.turn++ % order.length];
     try {
       if (k === 'hands' && this.handLm) {
         const r = this.handLm.detectForVideo(video, now);
         this.hands = r.landmarks || [];
+        this.handsWorld = r.worldLandmarks || [];
         this.tHands = now;
         this.checkPinch();
       } else if (k === 'face' && this.faceLm) {
         const r = this.faceLm.detectForVideo(video, now);
         this.face = r.faceLandmarks && r.faceLandmarks[0] || null;
         this.tFace = now;
-      } else if (k === 'pose' && this.poseLm) {
-        const r = this.poseLm.detectForVideo(video, now);
-        this.pose = r.landmarks && r.landmarks[0] || null;
-        this.tPose = now;
       }
     } catch (e) { /* skip a frame */ }
-    if (now - this.tHands > 600) this.hands = [];
+    if (now - this.tHands > 600) { this.hands = []; this.handsWorld = []; }
     if (now - this.tFace > 600) this.face = null;
-    if (now - this.tPose > 800) this.pose = null;
   }
 
   checkPinch() {
@@ -163,7 +156,7 @@ export class Tracker {
     ctx.lineCap = ctx.lineJoin = 'round';
     if (region === 0) { ctx.fillRect(0, 0, w, h); return; }
     const f = this.face;
-    const wantFace = [1, 2, 8, 10].includes(region);
+    const wantFace = [1, 2, 8].includes(region);
     if (f && wantFace) this.poly(ctx, f, OVAL, w, h, 1.05 * scale);
     if (f && region === 2) {
       ctx.fillStyle = '#000';
@@ -181,21 +174,7 @@ export class Tracker {
       ctx.fillRect(-d * scale, -d * 0.22 * scale, d * 2 * scale, d * 0.44 * scale);
       ctx.restore();
     }
-    if (this.pose && (region === 7 || region === 8)) {
-      const P = this.pose;
-      const s = this.sp(P[11], w, h), s2 = this.sp(P[12], w, h);
-      const sw = Math.hypot(s[0] - s2[0], s[1] - s2[1]);
-      ctx.lineWidth = sw * 0.45 * scale;
-      for (const [a, b] of POSE_BONES) {
-        if ((P[a].visibility ?? 1) < 0.3 || (P[b].visibility ?? 1) < 0.3) continue;
-        const A = this.sp(P[a], w, h), B = this.sp(P[b], w, h);
-        ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke();
-      }
-      this.poly(ctx, P, [11, 12, 24, 23], w, h, 1.1 * scale);
-      const n = this.sp(P[0], w, h);
-      ctx.beginPath(); ctx.arc(n[0], n[1], sw * 0.45 * scale, 0, 7); ctx.fill();
-    }
-    if (region === 9 || region === 10) {
+    if (region === 7 || region === 8) {
       for (const hd of this.hands) {
         const a = this.sp(hd[0], w, h), b = this.sp(hd[9], w, h);
         ctx.lineWidth = Math.hypot(a[0] - b[0], a[1] - b[1]) * 0.42 * scale;
@@ -260,19 +239,6 @@ export class Tracker {
           ctx.beginPath(); ctx.arc(P[0], P[1], rr, 0, 7); ctx.fill();
         });
       });
-      if (this.pose) {
-        const P = this.pose;
-        ctx.strokeStyle = col(0.75);
-        ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 14;
-        ctx.beginPath();
-        for (const [a, b] of POSE_BONES) {
-          if ((P[a].visibility ?? 1) < 0.4 || (P[b].visibility ?? 1) < 0.4) continue;
-          const A = this.sp(P[a], w, h), B = this.sp(P[b], w, h);
-          ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]);
-        }
-        ctx.stroke();
-        ctx.shadowBlur = 0;
-      }
     }
     if (mode === 3 || all) {
       ctx.strokeStyle = col(0.5);
@@ -292,7 +258,6 @@ export class Tracker {
       };
       if (f) box(OVAL.map(i => f[i]));
       this.hands.forEach((hd) => box(hd));
-      if (this.pose && !f) box([this.pose[11], this.pose[12], this.pose[23], this.pose[24]]);
     }
   }
 }
