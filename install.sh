@@ -21,6 +21,8 @@ pkill -x VJSaver 2>/dev/null || true
 rm -rf ~/Applications/VJSaver.app ~/Library/Screen\ Savers/VJSaver.saver
 cp -R build/VJSaver.app ~/Applications/
 cp -R build/VJSaver.saver ~/Library/Screen\ Savers/
+# macOS keeps the previous .saver loaded until its host exits
+killall legacyScreenSaver "legacyScreenSaver (Wallpaper)" 2>/dev/null || true
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f ~/Applications/VJSaver.app
 
 cat > "$AGENT" <<EOF

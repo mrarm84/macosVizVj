@@ -42,26 +42,42 @@
 }
 
 - (void)drawRect:(NSRect)rect {
+    // same look as the page loader: black, hairline rose curves, tiny lowercase text
     NSRect b = self.bounds;
     [[NSColor blackColor] setFill];
     NSRectFill(b);
-    CGFloat cx = NSMidX(b), cy = NSMidY(b), r = MIN(b.size.width, b.size.height) * 0.22;
-    for (int i = 0; i < 64; i++) {
-        double a = i / 64.0 * M_PI * 2.0;
-        double v = 0.3 + 0.7 * fabs(sin(self.t * 2.0 + i * 0.37) * cos(self.t * 0.7 + i * 0.11));
-        [[NSColor colorWithHue:fmod(i / 64.0 + self.t * 0.05, 1.0) saturation:0.9 brightness:1 alpha:1] setStroke];
+    CGFloat cx = NSMidX(b), cy = NSMidY(b) + b.size.height * 0.06, R = MIN(b.size.width, b.size.height) * 0.17;
+    double t = self.t;
+    for (int j = 0; j < 5; j++) {
+        double ph = t * (0.12 + j * 0.03) * (j % 2 ? -1 : 1) + j * 0.7;
+        double rr = R * (0.45 + j * 0.14) * 0.9;
         NSBezierPath *p = [NSBezierPath bezierPath];
-        [p moveToPoint:NSMakePoint(cx + cos(a) * r * 1.15, cy + sin(a) * r * 1.15)];
-        [p lineToPoint:NSMakePoint(cx + cos(a) * r * (1.15 + v * 0.6), cy + sin(a) * r * (1.15 + v * 0.6))];
-        p.lineWidth = MAX(1.0, r * 0.04);
+        for (int i = 0; i <= 360; i++) {
+            double a = i / 360.0 * M_PI * 2.0;
+            double r = rr * (1 + 0.25 * sin(5 * a + ph) * cos(8 * a - ph * 0.6));
+            NSPoint pt = NSMakePoint(cx + cos(a + ph * 0.3) * r, cy + sin(a + ph * 0.3) * r);
+            if (i == 0) [p moveToPoint:pt]; else [p lineToPoint:pt];
+        }
+        p.lineWidth = self.isPreview ? 0.5 : 0.75;
+        [[NSColor colorWithHue:fmod((170 + j * 38 + t * 12) / 360.0, 1.0) saturation:0.9 brightness:1 alpha:0.18 + 0.08 * (4 - j)] setStroke];
         [p stroke];
     }
-    NSGradient *g = [[NSGradient alloc] initWithColors:@[ [NSColor colorWithHue:fmod(self.t * 0.05, 1) saturation:0.8 brightness:1 alpha:1], [NSColor colorWithHue:fmod(self.t * 0.05 + 0.5, 1) saturation:0.9 brightness:0.3 alpha:1] ]];
-    [g drawInBezierPath:[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(cx - r, cy - r, r * 2, r * 2)] relativeCenterPosition:NSMakePoint(-0.3, 0.4)];
-    NSDictionary *attrs = @{ NSFontAttributeName : [NSFont boldSystemFontOfSize:MAX(9, r * 0.22)], NSForegroundColorAttributeName : [NSColor whiteColor] };
-    NSString *s = self.isPreview ? @"VJ SAVER" : @"starting VJ Saver…";
+    CGFloat fs = self.isPreview ? 7 : 10;
+    NSFont *font = [NSFont monospacedSystemFontOfSize:fs weight:NSFontWeightLight];
+    NSDictionary *attrs = @{ NSFontAttributeName : font, NSKernAttributeName : @(fs * 0.5),
+                             NSForegroundColorAttributeName : [NSColor colorWithWhite:1 alpha:0.55] };
+    NSString *s = @"vj saver";
     NSSize sz = [s sizeWithAttributes:attrs];
-    [s drawAtPoint:NSMakePoint(cx - sz.width / 2, cy - r * 1.9 - sz.height) withAttributes:attrs];
+    CGFloat ty = cy - R * 1.45;
+    [s drawAtPoint:NSMakePoint(cx - sz.width / 2 + fs * 0.25, ty) withAttributes:attrs];
+    // thin indeterminate line under the text
+    CGFloat w = self.isPreview ? 60 : 120, x0 = cx - w / 2, ly = ty - fs * 1.2;
+    [[NSColor colorWithWhite:1 alpha:0.12] setFill];
+    NSRectFill(NSMakeRect(x0, ly, w, 1));
+    double f = fmod(t * 0.5, 1.0);
+    NSGradient *g = [[NSGradient alloc] initWithStartingColor:[NSColor colorWithRed:0.42 green:1 blue:0.88 alpha:1]
+                                                  endingColor:[NSColor colorWithRed:1 green:0.18 blue:0.54 alpha:1]];
+    [g drawInRect:NSMakeRect(x0 + w * f * 0.7, ly, w * 0.3, 1) angle:0];
 }
 
 - (void)animateOneFrame {
