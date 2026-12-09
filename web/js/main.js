@@ -48,7 +48,7 @@ function setU(P, vals) {
       case gl.FLOAT_VEC2: gl.uniform2fv(d.loc, v); break;
       case gl.FLOAT_VEC3: gl.uniform3fv(d.loc, v); break;
       case gl.FLOAT_VEC4: gl.uniform4fv(d.loc, v); break;
-      default: gl.uniform1i(d.loc, v | 0);
+      default: if (d.size > 1) gl.uniform1iv(d.loc, v); else gl.uniform1i(d.loc, v | 0);
     }
   }
 }
@@ -389,6 +389,7 @@ function layerKey(code, n, m) {
     case 'KeyN': S.handBlend = (S.handBlend + step + nb) % nb; if (!FX.hand3d.level) FX.hand3d.level = 2; return true;
     case 'KeyO': S.handsAbove = !S.handsAbove; return true;
     case 'KeyG': S.layerGrid = [1, 1.6, 0.6][([1, 1.6, 0.6].indexOf(S.layerGrid) + 1) % 3]; return true;
+    case 'KeyR': rerollMix(m.shiftKey); return true;
     case 'KeyF': stackTap('face', n, m); return true;
     case 'KeyH': stackTap('hand', n, m); return true;
     case 'KeyM': { const k = (S.mergeIdx + step + MERGES.length) % MERGES.length; S.mergeIdx = k; for (const w of ['face', 'hand']) { const st = S.stack[w]; if (st[1]) st[1].blend = MERGES[k]; if (st[2]) st[2].blend = MERGES[(k + 3) % MERGES.length]; } return true; }
@@ -399,6 +400,24 @@ function layerKey(code, n, m) {
     case 'KeyK': { const on = !(tracker.faceLocked && tracker.handsLocked); for (const w of ['face', 'hands']) if ((w === 'face' ? tracker.faceLocked : tracker.handsLocked) !== on) lockTap(w); return true; }
   }
   return false;
+}
+
+// every FX that comes on is layered over the picture so far with a random mix mode,
+// so the same keys give different looks each time (⌥R rerolls, ⇧⌥R = all plain)
+const MIX_FX = ['mirror', 'kaleido', 'glitch', 'vhs', 'pixel', 'smear', 'bloom', 'palette', 'poster', 'invert', 'noise', 'crt'];
+const MIX_POOL = [0, 0, 0, 1, 4, 8, 9, 10, 5, 6, 7, 13, 12, 15, 11];   // plain weighted, then add, screen, difference, exclusion, XOR, overlay, soft/hard light, lighten, OR, dodge, AND
+const mixU = new Int32Array(12);
+let mixOn = true;
+function pickMix() { return mixOn ? MIX_POOL[(Math.random() * MIX_POOL.length) | 0] : 0; }
+function rerollMix(plain) { mixOn = !plain; for (const id of MIX_FX) FX[id].mix = pickMix(); }
+function mixUniforms() {
+  MIX_FX.forEach((id, i) => {
+    const f = FX[id], on = f.level > 0 || f.burst > 0.05;
+    if (on && !f.wasOn) f.mix = pickMix();          // newly added: new random mix
+    f.wasOn = on;
+    mixU[i] = f.mix || 0;
+  });
+  return mixU;
 }
 
 // stacked copies of the face / hand model, merged with blend modes (⌥F / ⌥H)
@@ -579,6 +598,7 @@ function autoStep(n) {
   if (n % 64 === 0 && Math.random() < 0.5) FX.viz.variant = (Math.random() * 5) | 0;
   if (n % 12 === 0 && Math.random() < 0.3) FX.layer.variant = Math.random() < 0.5 ? 0 : [1, 4, 8, 9, 13, 10][(Math.random() * 6) | 0];
   if (n % 64 === 0) S.hue = Math.random();
+  if (n % 8 === 4 && Math.random() < 0.3) { const a = MIX_FX.filter(id => FX[id].level); if (a.length) FX[a[(Math.random() * a.length) | 0]].mix = pickMix(); }
   if (n % 16 === 8 && Math.random() < 0.4) { const f = FX[Math.random() < 0.5 ? 'face3d' : 'hand3d']; f.variant = (Math.random() * MATERIALS.length) | 0; if (Math.random() < 0.3) S[f.id === 'face3d' ? 'faceBlend' : 'handBlend'] = [0, 1, 4, 8, 9, 10][(Math.random() * 6) | 0]; }
 }
 
@@ -699,7 +719,7 @@ $('help').innerHTML = `<h1>VJ SAVER — keys</h1><p>ESC is the only way out. Tap
 <div><kbd>←→↑↓</kbd>tune selected FX · ⇧ arrows: spin / hue</div>
 <div><kbd>- =</kbd>speed <kbd>[ ]</kbd>fractal zoom · A 3× = new random fractal <kbd>; '</kbd>feedback zoom / rotate</div>
 <div><kbd>⌥N</kbd>hand layer blend mode (18, ⇧ back) <kbd>⌥O</kbd>hands above/below face</div>
-<div><kbd>⌥G</kbd>grid density</div>
+<div><kbd>⌥G</kbd>grid density · <kbd>⌥R</kbd> new random mix modes for the FX stack (each FX is layered over the one before; ⇧⌥R = plain)</div>
 <div><kbd>⌥F</kbd>/<kbd>⌥H</kbd> face / hand layers 1→2→3 stacked copies (⇧ remove · 2× random materials + merges) · <kbd>⌥M</kbd> merge mode (XOR, difference, add, multiply, screen, exclusion, subtract, overlay, dodge) · <kbd>⌥T</kbd> material of the copies · <kbd>⌥E</kbd> spread between copies</div>
 <div><kbd>⌥D</kbd>lock face · <kbd>⌥L</kbd>lock hands · <kbd>⌥K</kbd>lock / unlock both: the model stops following the camera and floats in space</div>
 <div><kbd>F1-F12</kbd>preset · 2× save <kbd>\`</kbd>lens outlines <kbd>\\</kbd>render scale <kbd>⇪</kbd>freeze</div>
@@ -856,6 +876,7 @@ function frame(nowMs) {
   setU(progPost, {
     ...lensCommon, uScene: 0, uBokeh: 1, uLensOn: lensOn ? 1 : 0,
     uCrt: amt(FX.crt), uCrtMode: FX.crt.variant,
+    uMix: mixUniforms(),
     uMirror: FX.mirror.level ? FX.mirror.variant + 1 : 0,
     uKal: kal.level || kal.burst > 0.05 ? Math.max(0.7, amt(kal)) : 0, uKalSeg: [3, 4, 6, 8, 12][kal.variant], uKalRot: S.time * 0.25 * amt(kal),
     uGlitch: amt(FX.glitch) + e * 0.15 + (FX.glitch.level ? audio.flash.high * 0.3 : 0), uGlitchMode: FX.glitch.variant,

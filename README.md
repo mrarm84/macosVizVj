@@ -68,6 +68,7 @@ Browser dev: `cd web && python3 -m http.server` → http://localhost:8000. Click
 | S | symbols on/off · 2× = new random symbols |
 | X | face layer blend mode (18, ⇧ = back, 3× = random) · ⌥N = hands blend mode |
 | ⌥O | hands above / below face · ⌥G = grid density |
+| ⌥R | **FX mix modes**: every FX you switch on is layered over the picture before it with a random mix mode (add, screen, difference, exclusion, XOR, overlay, soft/hard light, lighten, OR, dodge, or plain), so the same keys look different each time. ⌥R rolls new modes for all, ⇧⌥R makes them all plain. Auto VJ rerolls one now and then. |
 | ⌥F / ⌥H | face / hand stack: 1 → 2 → 3 copies (⇧ removes one · 2× = random materials and merges) |
 | ⌥M | merge mode of the copies (⇧ = back) · ⌥T = material of the copies · ⌥E = spread between copies (none / small / big) |
 | ⌥D / ⌥L / ⌥K | **lock** face / hands / both: the model freezes in its current pose, stops following the camera and slowly floats in space (drift, tilt, turn). Press again to go back to live tracking. |

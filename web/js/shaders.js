@@ -33,6 +33,49 @@ vec3 thermal(float t){
 }
 vec3 toLin(vec3 c){ return pow(max(c, 0.0), vec3(2.2)); }
 vec3 toGam(vec3 c){ return pow(max(c, 0.0), vec3(1.0/2.2)); }
+float bitop(float a, float b, int op){
+  float x = floor(clamp(a, 0.0, 1.0) * 255.0 + 0.5), y = floor(clamp(b, 0.0, 1.0) * 255.0 + 0.5);
+  float r = 0.0, p = 1.0;
+  for (int i = 0; i < 8; i++){
+    float xa = mod(x, 2.0), yb = mod(y, 2.0);
+    float bit = op == 0 ? abs(xa - yb) : (op == 1 ? xa * yb : max(xa, yb));
+    r += bit * p; x = floor(x * 0.5); y = floor(y * 0.5); p *= 2.0;
+  }
+  return r / 255.0;
+}
+vec3 bitop3(vec3 a, vec3 b, int op){ return vec3(bitop(a.r, b.r, op), bitop(a.g, b.g, op), bitop(a.b, b.b, op)); }
+vec3 overlay3(vec3 a, vec3 b){
+  return vec3(a.r < 0.5 ? 2.0*a.r*b.r : 1.0 - 2.0*(1.0-a.r)*(1.0-b.r),
+              a.g < 0.5 ? 2.0*a.g*b.g : 1.0 - 2.0*(1.0-a.g)*(1.0-b.g),
+              a.b < 0.5 ? 2.0*a.b*b.b : 1.0 - 2.0*(1.0-a.b)*(1.0-b.b));
+}
+vec3 blendRgb(vec3 a, vec3 b, int m){
+  if (m == 1) return clamp(a + b, 0.0, 1.0);
+  if (m == 2) return clamp(a - b, 0.0, 1.0);
+  if (m == 3) return a * b;
+  if (m == 4) return 1.0 - (1.0 - a) * (1.0 - b);
+  if (m == 5) return overlay3(a, b);
+  if (m == 6) return (1.0 - 2.0*b) * a * a + 2.0 * b * a;
+  if (m == 7) return overlay3(b, a);
+  if (m == 8) return abs(a - b);
+  if (m == 9) return a + b - 2.0 * a * b;
+  if (m == 10) return bitop3(a, b, 0);
+  if (m == 11) return bitop3(a, b, 1);
+  if (m == 12) return bitop3(a, b, 2);
+  if (m == 13) return max(a, b);
+  if (m == 14) return min(a, b);
+  if (m == 15) return clamp(a / max(1.0 - b, 0.001), 0.0, 1.0);
+  if (m == 16) return 1.0 - clamp((1.0 - a) / max(b, 0.001), 0.0, 1.0);
+  if (m == 17) return 1.0 - a;
+  return b;
+}
+// an effect layered over what was there before it, with its own mix mode (0 = plain replace)
+vec3 fxMix(vec3 before, vec3 after, int m){
+  if (m == 0) return after;
+  vec3 r = blendRgb(clamp(before, 0.0, 1.0), clamp(after, 0.0, 1.0), m);
+  // keep part of the effect itself so a mix can never cancel the picture out (e.g. difference of near-equal images)
+  return max(mix(after, r, 0.8), after * 0.35);
+}
 `;
 
 // ---------------------------------------------------------------- lens (obsFxLens)
@@ -248,43 +291,6 @@ vec3 regionFx(vec2 uv, vec3 c){
 }
 
 // ---- obsFxMediaPipe blend modes (bitwise ops on 8-bit channels included)
-float bitop(float a, float b, int op){
-  float x = floor(clamp(a, 0.0, 1.0) * 255.0 + 0.5), y = floor(clamp(b, 0.0, 1.0) * 255.0 + 0.5);
-  float r = 0.0, p = 1.0;
-  for (int i = 0; i < 8; i++){
-    float xa = mod(x, 2.0), yb = mod(y, 2.0);
-    float bit = op == 0 ? abs(xa - yb) : (op == 1 ? xa * yb : max(xa, yb));
-    r += bit * p; x = floor(x * 0.5); y = floor(y * 0.5); p *= 2.0;
-  }
-  return r / 255.0;
-}
-vec3 bitop3(vec3 a, vec3 b, int op){ return vec3(bitop(a.r, b.r, op), bitop(a.g, b.g, op), bitop(a.b, b.b, op)); }
-vec3 overlay3(vec3 a, vec3 b){
-  return vec3(a.r < 0.5 ? 2.0*a.r*b.r : 1.0 - 2.0*(1.0-a.r)*(1.0-b.r),
-              a.g < 0.5 ? 2.0*a.g*b.g : 1.0 - 2.0*(1.0-a.g)*(1.0-b.g),
-              a.b < 0.5 ? 2.0*a.b*b.b : 1.0 - 2.0*(1.0-a.b)*(1.0-b.b));
-}
-vec3 blendRgb(vec3 a, vec3 b, int m){
-  if (m == 1) return clamp(a + b, 0.0, 1.0);
-  if (m == 2) return clamp(a - b, 0.0, 1.0);
-  if (m == 3) return a * b;
-  if (m == 4) return 1.0 - (1.0 - a) * (1.0 - b);
-  if (m == 5) return overlay3(a, b);
-  if (m == 6) return (1.0 - 2.0*b) * a * a + 2.0 * b * a;
-  if (m == 7) return overlay3(b, a);
-  if (m == 8) return abs(a - b);
-  if (m == 9) return a + b - 2.0 * a * b;
-  if (m == 10) return bitop3(a, b, 0);
-  if (m == 11) return bitop3(a, b, 1);
-  if (m == 12) return bitop3(a, b, 2);
-  if (m == 13) return max(a, b);
-  if (m == 14) return min(a, b);
-  if (m == 15) return clamp(a / max(1.0 - b, 0.001), 0.0, 1.0);
-  if (m == 16) return 1.0 - clamp((1.0 - a) / max(b, 0.001), 0.0, 1.0);
-  if (m == 17) return 1.0 - a;
-  return b;
-}
-
 // premultiplied layer over base with a blend mode (as PSBlendLayer in face-fx.effect)
 vec3 layerOver(vec3 base, vec4 lay, int mode, float op){
   float la = clamp(lay.a * op, 0.0, 1.0);
@@ -494,6 +500,7 @@ void main(){
 
 // ---------------------------------------------------------------- pass 3: post FX
 export const POST = COMMON + LENS + `
+uniform int uMix[12]; // per-FX mix mode: 0 mirror 1 kaleido 2 glitch 3 vhs 4 pixel 5 smear 6 bloom 7 palette 8 poster 9 invert 10 noise 11 crt
 uniform sampler2D uScene, uBokeh;
 uniform float uLensOn;
 uniform float uCrt, uKal, uKalRot, uGlitch, uVhs, uSmear, uPixel, uAberr, uBloom, uEdge, uPoster, uNoise, uInvert, uStrobe, uHueShift, uKick, uSeed, uEnergy;
@@ -533,11 +540,16 @@ void main(){
     if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) outside = 1.0;
   }
 
+  // geometry FX: each stage is sampled and layered over the composite so far with its mix mode
+  vec3 R = vec3(0.0), Rprev = vec3(0.0); int mLast = 0; bool geo = false;
+  #define GEO(k) { if (uMix[k] != 0 || geo){ if (!geo){ R = sc(uv0); geo = true; } Rprev = R; R = fxMix(R, sc(uv), uMix[k]); mLast = uMix[k]; } }
+  vec2 uv0 = uv;
   // mirror
   if (uMirror == 1) uv.x = uv.x > 0.5 ? 1.0 - uv.x : uv.x;
   else if (uMirror == 2) uv.y = uv.y > 0.5 ? 1.0 - uv.y : uv.y;
   else if (uMirror == 3){ uv = 0.5 - abs(uv - 0.5); }
   else if (uMirror == 4){ if (uv.x > uv.y) uv = uv.yx; }
+  if (uMirror > 0) GEO(0)
 
   // kaleidoscope
   if (uKal > 0.0){
@@ -548,6 +560,7 @@ void main(){
     a = mod(a, seg); a = abs(a - seg * 0.5);
     vec2 k = vec2(cos(a), sin(a)) * r;
     uv = mix(uv, k / vec2(ASP, 1.0) + 0.5, clamp(uKal * 1.5, 0.0, 1.0));
+    GEO(1)
   }
 
   float tq = floor(uTime * (8.0 + uGlitch * 20.0));
@@ -560,6 +573,7 @@ void main(){
     float ln = floor(uv.y * uRes.y / 3.0);
     if (uGlitchMode == 1 && hash12(vec2(ln, tq)) > 1.0 - uGlitch * 0.25) uv.x += (hash12(vec2(tq, ln)) - 0.5) * 0.15;
     if (uGlitchMode == 3 && inBlk > 0.5){ float qz = 6.0 + 30.0 * hash12(blk); uv = (floor(uv * uRes / qz) + 0.5) * qz / uRes; }
+    GEO(2)
   }
   // VHS (uv)
   float vhsLine = floor(uv.y * uRes.y / 2.0);
@@ -570,6 +584,7 @@ void main(){
     float bd = abs(uv.y - bandY);
     if (bd < 0.025 * uVhs * m) uv.x += (hash12(vec2(vhsLine, uTime)) - 0.5) * 0.06 * uVhs;
     if (uVhsMode == 2) uv.y += step(0.97, hash12(vec2(floor(uTime * 6.0), 1.0))) * 0.08 * sin(uTime * 50.0);
+    GEO(3)
   }
   // pixelate
   if (uPixel > 0.0){
@@ -577,6 +592,7 @@ void main(){
     if (uPixelMode == 1) ps.x = 1.0;
     if (uPixelMode == 2) ps *= 2.5;
     uv = (floor(uv * uRes / ps) + 0.5) * ps / uRes;
+    GEO(4)
   }
 
   // lens (obsFxLens composite)
@@ -601,6 +617,8 @@ void main(){
     // lens CA on sharp parts, blurred part sampled at uv as in the plugin
     col = vec3(sc(base + ab).r, sc(base).g, sc(base - ab).b);
   } else col = sc(base);
+  // the last geometry stage gets the lens / aberration sample instead of its plain one
+  if (geo) col = fxMix(Rprev, col, mLast);
 
   // glitch block corruption
   if (uGlitch > 0.0 && inBlk > 0.5 && uGlitchMode == 2){
@@ -609,6 +627,7 @@ void main(){
   }
 
   // VHS colour: chroma bleed in YIQ, noise, tracking snow
+  vec3 pre;
   if (uVhs > 0.0){
     vec3 bl = vec3(0.0);
     for (int i = 1; i <= 4; i++) bl += sc(base - vec2(float(i) * 0.0035 * uVhs, 0.0));
@@ -635,7 +654,8 @@ void main(){
       vec3 s = texture(uScene, base + off * uSmear * (0.3 + hash12(vec2(row, 3.0)))).rgb;
       if (luma(s) > luma(m)) m = s;
     }
-    col = mix(col, m, clamp(uSmear, 0.0, 1.0));
+    pre = col;
+    col = fxMix(pre, mix(col, m, clamp(uSmear, 0.0, 1.0)), uMix[5]);
   }
 
   // bloom
@@ -649,7 +669,7 @@ void main(){
       if (uBloomMode == 1) o = vec2((float(i) - 5.5) * 0.02 * (1.0 + uBloom), 0.0);
       b += max(texture(uScene, base + o).rgb - 0.45, 0.0);
     }
-    col += b / 12.0 * uBloom * (uBloomMode == 1 ? 4.0 : 2.5) * (1.0 + uKick);
+    col = fxMix(col, col + b / 12.0 * uBloom * (uBloomMode == 1 ? 4.0 : 2.5) * (1.0 + uKick), uMix[6]);
   }
 
   // edges
@@ -672,6 +692,7 @@ void main(){
 
   // palettes
   if (uPalette > 0){
+    pre = col;
     float l = clamp(luma(col), 0.0, 1.0);
     float bd = bayer4(fc / 2.0) - 0.5;
     if (uPalette == 1){
@@ -684,11 +705,12 @@ void main(){
     else if (uPalette == 5) col = mix(hue3(uHueShift + 0.75) * 0.25, hue3(uHueShift + 0.45) * 1.2, smoothstep(0.1, 0.9, l));
     else if (uPalette == 6) col = vec3(step(bayer8(fc / 2.0), l));
     else if (uPalette == 7) col = vec3(1.0, 0.65, 0.1) * floor((l + bd * 0.2) * 6.0) / 5.0;
+    col = fxMix(pre, col, uMix[7]);
   }
   // posterize
   if (uPoster > 0.0){
     float lv = mix(12.0, 2.0, clamp(uPoster, 0.0, 1.0));
-    col = floor(col * lv + bayer8(fc) * 0.9) / lv;
+    col = fxMix(col, floor(col * lv + bayer8(fc) * 0.9) / lv, uMix[8]);
   }
 
   // lens rim / overlay
@@ -696,16 +718,19 @@ void main(){
 
   // CRT scanlines + grille + vignette
   if (uCrt > 0.0){
+    pre = col;
     float scan = 0.75 + 0.25 * sin(fc.y * 3.14159 * 0.9);
     float m = mod(fc.x, 3.0);
     vec3 grille = m < 1.0 ? vec3(1.0, 0.8, 0.8) : (m < 2.0 ? vec3(0.8, 1.0, 0.8) : vec3(0.8, 0.8, 1.0));
     col = mix(col, col * scan * grille * 1.3, clamp(uCrt, 0.0, 1.0));
     vec2 vv = uv * (1.0 - uv.yx);
     col *= mix(1.0, pow(clamp(vv.x * vv.y * 18.0, 0.0, 1.0), 0.3), clamp(uCrt, 0.0, 1.0));
+    col = fxMix(pre, col, uMix[11]);
   }
 
   // noise
   if (uNoise > 0.0){
+    pre = col;
     if (uNoiseMode == 0) col += (hash12(fc + fract(uTime * 13.7) * 500.0) - 0.5) * 0.25 * uNoise;
     else if (uNoiseMode == 1) col = mix(col, vec3(hash12(floor(fc / 2.0) + fract(uTime * 9.1) * 300.0)), 0.35 * uNoise);
     else {
@@ -713,13 +738,14 @@ void main(){
       col = mix(col, vec3(0.9, 0.85, 0.7) * step(0.5, hash12(fc + uTime)), d);
       col *= 1.0 - 0.12 * uNoise * hash12(vec2(floor(uTime * 24.0), 1.0));
     }
+    col = fxMix(pre, col, uMix[10]);
   }
 
   // invert
   if (uInvert > 0.0){
     vec3 inv = 1.0 - col;
     if (uInvertMode == 2) inv = col * (1.0 - luma(col)) * 2.0 + (1.0 - luma(col)) * 0.2;
-    col = mix(col, inv, clamp(uInvert, 0.0, 1.0));
+    col = fxMix(col, mix(col, inv, clamp(uInvert, 0.0, 1.0)), uMix[9]);
   }
   // strobe
   if (uStrobe > 0.0){
