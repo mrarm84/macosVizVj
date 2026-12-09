@@ -136,7 +136,7 @@ def('KeyU', 'poster', 'POSTERIZE', ['dither']);
 def('KeyI', 'invert', 'INVERT', ['full', 'on beat', 'solar']);
 def('KeyO', 'mirror', 'MIRROR', ['left|right', 'top/bottom', 'quad', 'diagonal']);
 def('KeyP', 'kaleido', 'KALEIDOSCOPE', ['3', '4', '6', '8', '12'], 0, 2);
-def('KeyA', 'viz', 'FORMS', ['forms', 'forms + fractal', 'fractal mix', 'julia', 'kali', 'apollonian', 'burning ship'], 2, 0);
+def('KeyA', 'viz', 'FRACTAL', ['mixed', 'julia', 'kali', 'apollonian', 'folds'], 2, 0);
 def('KeyF', 'feedback', 'FEEDBACK', ['trails', 'zoom', 'spin', 'echo hue'], 1);
 def('KeyG', 'layer', 'LAYER BLEND', BLENDS, 3);
 def('KeyH', 'overlay', 'OVERLAY', OVERLAYS);
@@ -196,7 +196,7 @@ function fxTap(f, n, m) {
     f.variant = (f.variant + 1) % f.variants.length;
   } else if (n === 3) {
     f.level = 3; f.burst = 1.2;
-    if (f.id === 'viz') { reseedFractal(); reseedForms(); }
+    if (f.id === 'viz') reseedFractal();
   } else {
     f.level = 3; f.burst = 2; f.variant = (Math.random() * f.variants.length) | 0;
   }
@@ -255,14 +255,14 @@ function drop() {
 }
 
 function randomize(hard) {
-  const pool = ['vhs', 'glitch', 'aberr', 'pixel', 'poster', 'invert', 'mirror', 'feedback', 'overlay', 'warp', 'palette', 'crt', 'smear', 'bloom', 'noise'];
+  const pool = ['vhs', 'glitch', 'aberr', 'pixel', 'poster', 'invert', 'mirror', 'kaleido', 'feedback', 'overlay', 'warp', 'palette', 'crt', 'smear', 'bloom', 'noise'];
   for (const id of pool) {
     const f = FX[id];
     const p = hard ? 0.45 : 0.22;
     f.level = Math.random() < p ? 1 + ((Math.random() * (hard ? 3 : 2)) | 0) : 0;
     f.variant = (Math.random() * f.variants.length) | 0;
   }
-  FX.viz.variant = pickVizVariant(); reseedFractal(); reseedForms();
+  FX.viz.variant = (Math.random() * 5) | 0; reseedFractal();
   FX.layer.variant = Math.random() < 0.5 ? 0 : (Math.random() * BLENDS.length) | 0;
   FX.bokeh.variant = (Math.random() * 6) | 0;
   FX.face3d.variant = (Math.random() * MATERIALS.length) | 0;
@@ -311,11 +311,11 @@ function randomHit() {
 const COMBOS = [
   { seq: ['KeyQ', 'KeyW', 'KeyE'], name: 'SIGNAL LOSS', fn() { for (const id of ['vhs', 'glitch', 'aberr']) { FX[id].level = 3; FX[id].burst = 1.5; } FX.vhs.variant = 2; FX.noise.burst = 1.5; FX.noise.variant = 1; } },
   { seq: ['KeyR', 'KeyT', 'KeyY'], name: 'FOCUS PULL', fn() { FX.lens.level = 3; FX.lens.variant = 5; FX.bokeh.level = 3; FX.bokeh.burst = 1; FX.bokeh.variant = (FX.bokeh.variant + 1) % 6; lensBurst = 1.5; } },
-  { seq: ['KeyA', 'KeyS', 'KeyD', 'KeyF'], name: 'THE DROP', fn() { drop(); FX.mirror.burst = 1; reseedForms(); S.strobeRapid = 1; } },
+  { seq: ['KeyA', 'KeyS', 'KeyD', 'KeyF'], name: 'THE DROP', fn() { drop(); FX.kaleido.level = 2; FX.kaleido.burst = 1; S.strobeRapid = 1; } },
   { seq: ['KeyZ', 'KeyX', 'KeyC'], name: 'ARCADE MODE', fn() { FX.palette.level = 1; FX.palette.variant = 0; FX.pixel.level = 2; FX.pixel.variant = 0; FX.crt.level = 3; FX.crt.variant = 0; } },
   { seq: ['KeyF', 'KeyG', 'KeyH'], name: 'ECHO CHAMBER', fn() { FX.feedback.level = 3; FX.feedback.variant = 3; FX.layer.variant = 8; FX.overlay.level = 3; FX.overlay.variant = 4; } },
   { seq: ['KeyJ', 'KeyK', 'KeyL'], name: 'MIRROR WORLD', fn() { FX.mirror.level = 1; FX.mirror.variant = 2; FX.kaleido.level = 2; FX.kaleido.variant = 4; FX.face3d.level = 3; FX.face3d.variant = 4; FX.hand3d.variant = 4; } },
-  { seq: ['KeyU', 'KeyI', 'KeyO', 'KeyP'], name: 'ACID TRIP', fn() { S.hueSpin = 0.25; FX.feedback.level = 3; FX.feedback.variant = 3; FX.palette.level = 1; FX.palette.variant = 4; FX.invert.level = 0; FX.mirror.level = 0; FX.poster.level = 0; } },
+  { seq: ['KeyU', 'KeyI', 'KeyO', 'KeyP'], name: 'ACID TRIP', fn() { S.hueSpin = 0.25; FX.kaleido.level = 2; FX.feedback.level = 3; FX.feedback.variant = 3; FX.palette.level = 1; FX.palette.variant = 4; FX.invert.level = 0; FX.mirror.level = 0; FX.poster.level = 0; } },
   { seq: ['KeyP', 'KeyO', 'KeyI', 'KeyU'], name: 'CLEAN CUT', fn() { resetFx(false); } },
   { seq: ['KeyV', 'KeyB', 'KeyN', 'KeyM'], name: 'MELTDOWN', fn() { FX.smear.level = 3; FX.smear.variant = 2; FX.smear.burst = 1; FX.bloom.level = 3; FX.noise.level = 2; FX.noise.variant = 1; FX.strobe.level = 2; FX.strobe.variant = 2; } },
   { seq: ['Digit1', 'Digit2', 'Digit3'], name: 'FACE ROULETTE', fn() { S.rfxAuto = !S.rfxAuto; S.region = 1; if (!S.rfx) S.rfx = 7; } },
@@ -585,7 +585,7 @@ audio.onBeat((band, count) => {
 let virtualBeat = 0, vbCount = 0;
 function autoStep(n) {
   if (!S.auto || performance.now() < S.autoPause) return;
-  const pool = ['vhs', 'glitch', 'aberr', 'pixel', 'invert', 'mirror', 'feedback', 'overlay', 'warp', 'palette', 'crt', 'smear', 'bloom', 'noise', 'poster'];
+  const pool = ['vhs', 'glitch', 'aberr', 'pixel', 'invert', 'mirror', 'kaleido', 'feedback', 'overlay', 'warp', 'palette', 'crt', 'smear', 'bloom', 'noise', 'poster'];
   const active = pool.filter(id => FX[id].level > 0);
   if (n % 4 === 0 && Math.random() < 0.55) {
     if (active.length > 4 || (active.length && Math.random() < 0.35)) { const f = FX[active[(Math.random() * active.length) | 0]]; f.level = 0; }
@@ -595,8 +595,7 @@ function autoStep(n) {
   if (n % 8 === 0 && Math.random() < 0.35) { S.rfx = Math.random() < 0.3 ? 0 : 1 + ((Math.random() * 15) | 0); S.region = 1 + ((Math.random() * (REGIONS.length - 1)) | 0); }
   if (n % 32 === 0) FX.bokeh.variant = (Math.random() * 6) | 0;
   if (n % 32 === 0) reseedFractal();
-  if (n % 16 === 0) reseedForms();
-  if (n % 64 === 0 && Math.random() < 0.5) FX.viz.variant = pickVizVariant();
+  if (n % 64 === 0 && Math.random() < 0.5) FX.viz.variant = (Math.random() * 5) | 0;
   if (n % 12 === 0 && Math.random() < 0.3) FX.layer.variant = Math.random() < 0.5 ? 0 : [1, 4, 8, 9, 13, 10][(Math.random() * 6) | 0];
   if (n % 64 === 0) S.hue = Math.random();
   if (n % 8 === 4 && Math.random() < 0.3) { const a = MIX_FX.filter(id => FX[id].level); if (a.length) FX[a[(Math.random() * a.length) | 0]].mix = pickMix(); }
@@ -613,46 +612,12 @@ function reseedFractal() {
   const v = FX.viz.variant;
   const base = (Math.random() * 4) | 0;
   for (let i = 0; i < 3; i++) {
-    frac[i * 4] = v >= 3 ? v - 3 : (base + i + (Math.random() < 0.4 ? 1 : 0)) % 4;
+    frac[i * 4] = v ? v - 1 : (base + i + (Math.random() < 0.4 ? 1 : 0)) % 4;
     frac[i * 4 + 1] = Math.random();
     frac[i * 4 + 2] = (0.55 + Math.random() * 0.6) * (1 + i * 0.55);
     frac[i * 4 + 3] = (Math.random() - 0.5) * 0.12 * (i + 1);
   }
 }
-const pickVizVariant = () => [0, 0, 0, 0, 1, 1, 2, 3, 4, 5, 6][(Math.random() * 11) | 0];
-
-// forms: a few big/small geometric shapes (2D outlines, fills, concentric echoes, wire 3D solids)
-const FORM_TYPES = [0, 1, 1, 2, 2, 3, 4, 4, 5, 6, 7, 8, 8, 9, 9];
-let forms = [];
-const foA = new Float32Array(32), foB = new Float32Array(32);
-function reseedForms() {
-  const n = 3 + ((Math.random() * 4) | 0);
-  const hero = FORM_TYPES[(Math.random() * FORM_TYPES.length) | 0];
-  forms = [];
-  for (let i = 0; i < n; i++) {
-    const big = i === 0;
-    const a = Math.random() * 6.283, rr = big ? 0 : 0.25 + Math.random() * 0.45;
-    forms.push({
-      type: big ? hero : FORM_TYPES[(Math.random() * FORM_TYPES.length) | 0],
-      x: Math.cos(a) * rr * 1.4, y: Math.sin(a) * rr * 0.8,
-      size: big ? 0.22 + Math.random() * 0.14 : 0.04 + Math.random() * 0.1,
-      rot: Math.random() * 6.283, spin: (Math.random() - 0.5) * (big ? 0.3 : 0.8),
-      drift: big ? 0.02 : 0.05 + Math.random() * 0.08, ph: Math.random() * 6.283, sp: 0.1 + Math.random() * 0.25,
-      hue: Math.random() < 0.6 ? 0 : Math.random(), style: Math.random() < 0.5 ? 0 : Math.random() < 0.5 ? 1 : 2,
-      band: (Math.random() * 3) | 0,
-    });
-  }
-}
-reseedForms();
-function formsU(t) {
-  forms.forEach((f, i) => {
-    foA.set([f.x + Math.sin(t * f.sp + f.ph) * f.drift, f.y + Math.cos(t * f.sp * 0.8 + f.ph) * f.drift * 0.7,
-      f.size * (1 + 0.12 * S.kick), f.rot + t * f.spin], i * 4);
-    foB.set([f.type, f.hue, f.style, f.band], i * 4);
-  });
-  return [foA, foB];
-}
-
 function fracU() {
   if (FX.viz.variant !== fracVar) { fracVar = FX.viz.variant; reseedFractal(); }
   return frac;
@@ -752,7 +717,7 @@ $('help').innerHTML = `<h1>VJ SAVER — keys</h1><p>ESC is the only way out. Tap
 <div><kbd>SPACE</kbd>beat hit · 2× invert · 3× DROP · 4 even taps = BEAT LOCK</div>
 <div><kbd>⏎</kbd>shuffle · 2× chaos <kbd>⌫</kbd> clean · 2× full reset <kbd>TAB</kbd> auto VJ</div>
 <div><kbd>←→↑↓</kbd>tune selected FX · ⇧ arrows: spin / hue</div>
-<div><kbd>- =</kbd>speed <kbd>[ ]</kbd>forms / fractal zoom · A 3× = new random forms + fractal <kbd>; '</kbd>feedback zoom / rotate</div>
+<div><kbd>- =</kbd>speed <kbd>[ ]</kbd>fractal zoom · A 3× = new random fractal <kbd>; '</kbd>feedback zoom / rotate</div>
 <div><kbd>⌥N</kbd>hand layer blend mode (18, ⇧ back) <kbd>⌥O</kbd>hands above/below face</div>
 <div><kbd>⌥G</kbd>grid density · <kbd>⌥R</kbd> new random mix modes for the FX stack (each FX is layered over the one before; ⇧⌥R = plain)</div>
 <div><kbd>⌥F</kbd>/<kbd>⌥H</kbd> face / hand layers 1→2→3 stacked copies (⇧ remove · 2× random materials + merges) · <kbd>⌥M</kbd> merge mode (XOR, difference, add, multiply, screen, exclusion, subtract, overlay, dodge) · <kbd>⌥T</kbd> material of the copies · <kbd>⌥E</kbd> spread between copies</div>
@@ -869,8 +834,7 @@ function frame(nowMs) {
     uRFx: S.rfx, uRAmt: [0, 14, 32, 64][S.rfxLevel] * (1 + S.rfxBurst), uRStr: 1, uRInv: S.regionInv ? 1 : 0, uFxCol: fxCol,
     uHandA: hA, uHandB: hB, uWarp: amt(FX.warp), uWarpMode: FX.warp.variant,
     uObjScale: S.objScale * (1 + S.explode * 0.5),
-    ...(() => { const [a, b] = formsU(S.time); const v = FX.viz.variant, on = FX.viz.level > 0 || FX.viz.burst > 0.05; return { uFo: a, uFoB: b, uFoN: on && v <= 1 ? forms.length : 0, uFoAmt: Math.min(1.2, amt(FX.viz) * 0.8 + FX.viz.burst * 0.5) }; })(),
-    uViz: FX.viz.level && FX.viz.variant >= 1 ? 1 : 0, uVizAmt: Math.min(1.2, amt(FX.viz) * 0.8 + FX.viz.burst * 0.6) * (FX.viz.variant === 1 ? 0.45 : 0.8), uFrL: fracU(), uFrN: FX.viz.variant === 1 ? 1 : FX.viz.level >= 3 ? 3 : FX.viz.level === 2 ? 2 : 1,
+    uViz: FX.viz.level ? 1 : 0, uVizAmt: Math.min(1.2, amt(FX.viz) * 0.8 + FX.viz.burst * 0.6), uFrL: fracU(), uFrN: FX.viz.level >= 3 ? 3 : FX.viz.level === 2 ? 2 : 1 + (FX.viz.burst > 0.2 ? 1 : 0),
     uBlend: FX.layer.variant, uLayerOp: Math.min(1, amt(FX.layer)),
     uFb: S.freeze ? 1 : fbA, uFbZoom: S.freeze ? 1 : 1 + S.fbZoom + S.tunnel * 0.05 + (fbV === 1 ? 0.025 : fbV === 2 ? 0.006 : fbV === 3 ? 0.012 : 0),
     uFbRot: S.fbRot + (fbV === 2 ? 0.025 : 0), uFbMode: fbV,

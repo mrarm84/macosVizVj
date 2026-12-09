@@ -1,6 +1,6 @@
 # VJ Saver — macOS VJ screen saver
 
-Your face as a 3D MediaPipe mesh, your hands as 3D models, geometric forms and fractals that react to the music, thick magnifier lenses you drop with the mouse, and a stack of FX. Tracking is MediaPipe face and hands. The camera image itself (the room) is hidden by default: you see only the models. You play it live from the keyboard: every key does something, and multi-taps and key sequences fire combos. **ESC is the only way out.**
+Your face as a 3D MediaPipe mesh, your hands as 3D models, layered 2D fractals that react to the music, thick magnifier lenses you drop with the mouse, and a stack of FX. Tracking is MediaPipe face and hands. The camera image itself (the room) is hidden by default: you see only the models. You play it live from the keyboard: every key does something, and multi-taps and key sequences fire combos. **ESC is the only way out.**
 
 It brings together the FX from my OBS plugins:
 - **[obsFxLens](https://github.com/mrarm84/obsFxLens)**: Beat Lens, up to 4 lenses with bokeh, optics (magnification, fisheye, chromatic aberration, glass rim) and a band-split beat detector. Here they're **thick glass magnifiers you click onto the screen**. Each one pulses to its own band (bass, mids, highs, full). The auto layouts that follow your face and hands are still there as variants.
@@ -48,10 +48,10 @@ Browser dev: `cd web && python3 -m http.server` → http://localhost:8000. Click
 | I | invert | full / on beat / solar |
 | O | mirror | L\|R / T/B / quad / diagonal |
 | P | kaleidoscope | 3 / 4 / 6 / 8 / 12 segments |
-| A | **forms** (default): a big hero shape plus a few small ones drifting around it (circles, rings, triangles, squares, hexagons, stars, crosses, bars, rotating wireframe cubes and octahedra), as neon outlines, fills or concentric echoes, each pulsing to bass / mids / highs; new set every 16 beats, 3× = new set now. Fractals are still there as variants | forms / forms + fractal / fractal mix / julia / kali / apollonian / burning ship |
+| A | **fractals**: up to 3 randomized layers, each pulsing to bass / mids / highs (more layers at higher levels; 3× = new random set) | mixed / julia / kali / apollonian / burning ship |
 | D | **face mesh** | MediaPipe mesh / UV grid / wireframe / hologram / chrome / toon / checker / dots / tron grid |
 | F | feedback (layering) | trails / zoom / spin / echo hue |
-| G | forms / fractal blend mode | 18 modes |
+| G | fractal blend mode | 18 modes |
 | H | overlay | skeleton / mesh dots / tessellation / HUD brackets / everything |
 | J | camera image (off by default) | color / mono / dim |
 | K | hand warp | swirl / bulge / ripple |
@@ -79,7 +79,7 @@ Browser dev: `cd web && python3 -m http.server` → http://localhost:8000. Click
 | Backspace | clean · 2× full reset |
 | Tab | auto VJ on/off (on by default; pauses for 20 s after you play) |
 | ⇧ + arrows | spin / hue |
-| − = | speed · `[ ]` forms / fractal zoom · `; '` feedback zoom / rotate |
+| − = | speed · `[ ]` fractal zoom · `; '` feedback zoom / rotate |
 | F1–F12 | load preset · **2× = save** |
 | \` | lens outlines · `\` render scale · ⇪ freeze |
 | PgUp/PgDn | beat sensitivity · Home hue reset · End removes all lenses |
