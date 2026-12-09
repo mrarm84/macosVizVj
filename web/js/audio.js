@@ -42,10 +42,20 @@ export class AudioEngine {
       mute.connect(this.ctx.destination);
       this.binHz = this.ctx.sampleRate / (N * 2);
       this.ok = true;
+      this.resume();
+      // if the mic goes away (device change), fall back and try again
+      stream.getAudioTracks().forEach(t => t.addEventListener('ended', () => { this.ok = false; this.retry(); }));
     } catch (e) {
       console.warn('mic unavailable, using synthetic beat', e);
       this.binHz = 48000 / (N * 2);
+      this.retry();
     }
+  }
+
+  // keep asking: permission may be granted later in System Settings
+  retry() {
+    clearTimeout(this.retryT);
+    this.retryT = setTimeout(() => { if (!this.ok) this.start(); }, 4000);
   }
 
   resume() { if (this.ctx && this.ctx.state !== 'running') this.ctx.resume(); }
@@ -73,7 +83,9 @@ export class AudioEngine {
   }
 
   update(t, dt) {
-    if (this.ok) {
+    // WebKit may start the context suspended; keep nudging it
+    if (this.ok && this.ctx.state !== 'running' && t - (this.lastResume || 0) > 1) { this.lastResume = t; this.ctx.resume(); }
+    if (this.ok && this.ctx.state === 'running') {
       this.an.getByteFrequencyData(this.fft);
       this.an.getByteTimeDomainData(this.wave);
     } else this.synth(t);

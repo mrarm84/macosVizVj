@@ -12,6 +12,7 @@ import Cocoa
 import WebKit
 import Network
 import IOKit.pwr_mgt
+import AVFoundation
 
 // MARK: - tiny static file server on 127.0.0.1 (localhost is a secure context -> getUserMedia works)
 
@@ -143,6 +144,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKScript
         } catch {
             NSLog("VJSaver: server failed: \(error)")
         }
+        if !showOnly { askPermissions {} }
         NSAppleEventManager.shared().setEventHandler(self, andSelector: #selector(handleURL(_:reply:)),
                                                      forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL))
         if showOnly {
@@ -242,7 +244,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKScript
 
     func requestShow() {
         if server.port == 0 { pendingShow = true; return }
-        startShow()
+        // ask for camera + mic before the kiosk window goes up: a system prompt shown later
+        // would sit underneath the screen-saver-level window where it can't be answered
+        askPermissions { [weak self] in self?.startShow() }
+    }
+
+    func askPermissions(_ done: @escaping () -> Void) {
+        let pending = [AVMediaType.video, .audio].filter { AVCaptureDevice.authorizationStatus(for: $0) == .notDetermined }
+        guard let first = pending.first else { done(); return }
+        NSApp.activate(ignoringOtherApps: true)
+        AVCaptureDevice.requestAccess(for: first) { _ in
+            DispatchQueue.main.async { self.askPermissions(done) }
+        }
     }
 
     func startShow() {

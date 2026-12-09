@@ -363,10 +363,10 @@ vec4 fractals(vec2 q){
     if (float(i) >= uFrN) break;
     vec4 L = uFrL[i];
     float fi = float(i);
-    vec2 p = rot(uTime * L.w + L.y * 6.2831853) * q;
-    p /= L.z * uObjScale * (1.0 + band[i] * 0.18 + uKick * 0.06);
+    vec2 p = rot(uTime * L.w + L.y * 6.2831853 + uKick * 0.12 * (fi - 1.0)) * q;
+    p /= L.z * uObjScale * (1.0 + band[i] * 0.35 + uKick * 0.22);
     vec2 f = fracKind(int(L.x + 0.5), p, L.y);
-    float v = clamp(f.x, 0.0, 1.5) * (0.65 + 0.8 * band[i]) * (1.0 - fi * 0.22) * fall;
+    float v = clamp(f.x, 0.0, 1.5) * (0.35 + 1.4 * band[i] + 0.6 * uKick) * (1.0 - fi * 0.22) * fall;
     vec3 c = hue3(uHue + L.y + f.y * 0.35 + fi * 0.33 + uTime * 0.02);
     // layers stack screen-style so each stays readable through the others
     vec3 lc = c * v * uVizAmt;

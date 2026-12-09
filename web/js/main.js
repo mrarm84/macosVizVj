@@ -533,12 +533,15 @@ audio.onBeat((band, count) => {
     lastBass = S.realT;
     S.kick = Math.max(S.kick, 0.8);
     lensBeat(0);
+    // models flare on the kick, colours step every bar
+    FX.face3d.burst = Math.max(FX.face3d.burst, 0.45); FX.hand3d.burst = Math.max(FX.hand3d.burst, 0.35);
+    if (count % 4 === 0) S.hue = (S.hue + 0.06) % 1;
     if (L === 5) { lensBeat(count % 3); }
     if (S.rfxAuto && count % 2 === 0) S.rfx = 1 + (count / 2 | 0) % 15;
     if (count % 4 === 0) S.glyphSeed++;
     autoStep(count);
   }
-  if (band === 'mid') lensBeat(1);
+  if (band === 'mid') { lensBeat(1); FX.hand3d.burst = Math.max(FX.hand3d.burst, 0.3); }
   if (band === 'high' && count % 2 === 0) lensBeat(2);
   if (band === 'full' && count % 2 === 0) lensBeat(3);
 });
