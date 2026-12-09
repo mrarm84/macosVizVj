@@ -5,8 +5,9 @@
 // them over the camera with their own blend mode / opacity / order.
 import { FACE_UV, FACE_TRIS } from './meshdata.js';
 
-export const MATERIALS = ['mediapipe mesh', 'UV grid', 'wireframe', 'hologram', 'chrome', 'toon', 'checker', 'dots'];
-const MAT_IDS = [7, 0, 1, 2, 3, 4, 5, 6];
+export const MATERIALS = ['mediapipe mesh', 'UV grid', 'wireframe', 'hologram', 'chrome', 'toon', 'checker', 'dots', 'tron grid'];
+const MAT_IDS = [7, 0, 1, 2, 3, 4, 5, 6, 8];
+export const STACK = 3; // up to 3 stacked copies of each model, merged in the scene pass
 
 const HAND_BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12], [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [0, 17], [17, 18], [18, 19], [19, 20]];
 // joint radius relative to palm length (wrist -> middle knuckle)
@@ -15,10 +16,15 @@ const HAND_R = [0.2, 0.17, 0.15, 0.13, 0.115, 0.15, 0.12, 0.105, 0.09, 0.155, 0.
 const VS = `#version 300 es
 in vec3 aPos; in vec2 aUv; in vec3 aNrm; in vec3 aBary;
 uniform float uAsp;
+uniform vec3 uXf; uniform vec2 uCen; // copy transform: x = scale, y = angle, z = depth push
 out vec2 vUv; out vec3 vN; out vec3 vB; out vec2 vScr;
 void main(){
-  vec2 c = vec2(aPos.x / uAsp, aPos.y) * 2.0 - 1.0;
-  gl_Position = vec4(c, clamp(aPos.z * 1.5, -0.99, 0.99), 1.0);
+  vec2 q = aPos.xy - uCen;
+  float cs = cos(uXf.y), sn = sin(uXf.y);
+  q = mat2(cs, sn, -sn, cs) * q * uXf.x + uCen;
+  vec3 P = vec3(q, aPos.z + uXf.z);
+  vec2 c = vec2(P.x / uAsp, P.y) * 2.0 - 1.0;
+  gl_Position = vec4(c, clamp(P.z * 1.5, -0.99, 0.99), 1.0);
   vUv = aUv; vN = aNrm; vB = aBary; vScr = c * 0.5 + 0.5;
 }`;
 
@@ -79,6 +85,16 @@ void main(){
     if (uIsHand == 1) w = gridL(vUv * uGrid * vec2(1.0, 2.0), 2.0);
     else { float e = min(min(vB.x, vB.y), vB.z); w = 1.0 - smoothstep(0.0, fwidth(e) * 1.1, e); }
     col = surf + mix(c1, c2, vUv.y * 0.6) * w * 1.35 * pulse;
+    a = 1.0;
+  } else if (uMat == 8){
+    // tron: near-black glossy body, crisp neon grid with a soft halo, bright rim, a scan pulse on the beat
+    vec2 g = uIsHand == 1 ? vUv * uGrid * vec2(2.0, 3.0) : vUv * uGrid * 0.7;
+    float core = gridL(g, 1.4), halo = gridL(g, 7.0);
+    vec3 neon = hue3(uHue + 0.5);
+    float scan = exp(-abs(fract(vUv.y * 0.5 - uTime * 0.35) - 0.5) * 30.0) * (0.4 + uKick * 1.6);
+    col = vec3(0.004, 0.01, 0.02) + vec3(spec * 0.3) * vec3(0.6, 0.9, 1.0);
+    col += neon * (core * 1.6 + halo * 0.25) * pulse;
+    col += neon * fre * 0.9 + vec3(1.0) * core * scan;
     a = 1.0;
   } else if (uMat == 1){
     float w;
@@ -192,7 +208,7 @@ export class Layers {
     gl.bindVertexArray(null);
     this.ptsV = new Float32Array(4 * 600);
     this.u = {};
-    for (const n of ['uAsp', 'uMat', 'uIsHand', 'uGrid', 'uHue', 'uTime', 'uBass', 'uKick', 'uGlow', 'uCamAspect', 'uHasCam', 'uCam', 'uGlyph', 'uSeed', 'uSymbols']) this.u[n] = gl.getUniformLocation(p, n);
+    for (const n of ['uAsp', 'uMat', 'uIsHand', 'uGrid', 'uHue', 'uTime', 'uBass', 'uKick', 'uGlow', 'uCamAspect', 'uHasCam', 'uCam', 'uGlyph', 'uSeed', 'uSymbols', 'uXf', 'uCen']) this.u[n] = gl.getUniformLocation(p, n);
 
     this.vao = gl.createVertexArray();
     gl.bindVertexArray(this.vao);
@@ -212,7 +228,7 @@ export class Layers {
     this.faceV = new Float32Array(FACE_TRIS.length * STRIDE);
     this.handV = new Float32Array(40000 * STRIDE);
     this.handI = new Uint16Array(120000);
-    this.face = null; this.hand = null;
+    this.face = null; this.hand = null; this.faceT = []; this.handT = [];
     this.W = 0; this.H = 0;
     this.glyphs = this.makeGlyphs();
   }
@@ -278,10 +294,12 @@ export class Layers {
 
   resize(W, H) {
     const gl = this.gl;
-    for (const t of [this.face, this.hand]) if (t) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fb); gl.deleteRenderbuffer(t.rb); }
+    for (const t of [...this.faceT, ...this.handT]) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fb); gl.deleteRenderbuffer(t.rb); }
     this.W = W; this.H = H;
-    this.face = this.target(W, H);
-    this.hand = this.target(W, H);
+    this.faceT = []; this.handT = [];
+    for (let k = 0; k < STACK; k++) { this.faceT.push(this.target(W, H)); this.handT.push(this.target(W, H)); }
+    this.face = this.faceT[0];
+    this.hand = this.handT[0];
   }
 
   // landmark -> layer space: x in frame heights (0..asp), y up 0..1, z depth (frame heights, + = away)
@@ -446,47 +464,61 @@ export class Layers {
     gl.depthFunc(gl.LEQUAL);
     gl.clearColor(0, 0, 0, 0);
 
-    const pass = (T, L, isHand, draw) => {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, T.fb);
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      if (!L.on) return;
-      gl.uniform1i(U.uMat, MAT_IDS[L.mat] ?? 7);
-      gl.uniform1i(U.uIsHand, isHand ? 1 : 0);
-      gl.uniform2fv(U.uGrid, isHand ? [3 * L.grid, 2 * L.grid] : [16 * L.grid, 16 * L.grid]);
-      gl.uniform1f(U.uHue, o.hue + (isHand ? 0.33 : 0));
-      gl.uniform1f(U.uGlow, L.glow);
-      draw();
+    // L.stack = [{ mat }, ...] (copy 0 uses L.mat); copies k>0 spread by L.spread around cen
+    const stackPass = (Ts, L, isHand, build, draw, symbols, cen) => {
+      const n = L.on ? Math.min(STACK, (L.stack && L.stack.length) || 1) : 0;
+      let built = false;
+      for (let k = 0; k < STACK; k++) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, Ts[k].fb);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        if (k >= n) continue;
+        if (!built) { if (!build()) return; built = true; }
+        const mat = k === 0 ? L.mat : L.stack[k].mat;
+        gl.uniform1i(U.uMat, MAT_IDS[mat] ?? 7);
+        gl.uniform1i(U.uIsHand, isHand ? 1 : 0);
+        gl.uniform2fv(U.uGrid, isHand ? [3 * L.grid, 2 * L.grid] : [16 * L.grid, 16 * L.grid]);
+        gl.uniform1f(U.uHue, o.hue + (isHand ? 0.33 : 0) + k * 0.17);
+        gl.uniform1f(U.uGlow, L.glow);
+        const sp = (L.spread || 0) * k;
+        const c = cen();
+        gl.uniform2fv(U.uCen, c);
+        gl.uniform3fv(U.uXf, [1 + sp * (0.07 + 0.03 * o.kick), sp * 0.06 * Math.sin(o.time * 0.7 + k * 2.1), sp * 0.02]);
+        draw();
+        if (k === 0 && o.symbols && mat === 0) symbols();
+      }
+      gl.uniform3fv(U.uXf, [1, 0, 0]);
     };
 
-    pass(this.face, o.face, false, () => {
-      const f = tr.face;
-      if (!f || f.length < 468) return;
-      const n = this.buildFace(tr, f);
+    let fN = 0, hN = 0;
+    const f = tr.face;
+    stackPass(this.faceT, o.face, false, () => {
+      if (!f || f.length < 468) return false;
+      fN = this.buildFace(tr, f);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
-      gl.bufferData(gl.ARRAY_BUFFER, this.faceV.subarray(0, n * STRIDE), gl.DYNAMIC_DRAW);
-      gl.drawArrays(gl.TRIANGLES, 0, n);
-      if (o.symbols && o.face.mat === 0) {
-        const a = this.p3(tr, f[234]), b = this.p3(tr, f[454]);
-        const fw = Math.hypot(a[0] - b[0], a[1] - b[1]) * this.H;
-        this.points(FACE_NODES.map(i => { const q = this.p3(tr, f[i]); return [q[0], q[1], q[2], i]; }), Math.max(9, fw * 0.055 * (1 + o.kick * 0.25)), o, 0);
-      }
-    });
-    pass(this.hand, o.hand, true, () => {
-      if (!tr.hands.length) return;
-      const { nv, ni } = this.buildHands(tr, tr.hands);
+      gl.bufferData(gl.ARRAY_BUFFER, this.faceV.subarray(0, fN * STRIDE), gl.DYNAMIC_DRAW);
+      return true;
+    }, () => gl.drawArrays(gl.TRIANGLES, 0, fN), () => {
+      const a = this.p3(tr, f[234]), b = this.p3(tr, f[454]);
+      const fw = Math.hypot(a[0] - b[0], a[1] - b[1]) * this.H;
+      this.points(FACE_NODES.map(i => { const q = this.p3(tr, f[i]); return [q[0], q[1], q[2], i]; }), Math.max(9, fw * 0.055 * (1 + o.kick * 0.25)), o, 0);
+    }, () => { const q = this.p3(tr, f[1]); return [q[0], q[1]]; });
+
+    stackPass(this.handT, o.hand, true, () => {
+      if (!tr.hands.length) return false;
+      const r = this.buildHands(tr, tr.hands);
+      hN = r.ni;
       gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
-      gl.bufferData(gl.ARRAY_BUFFER, this.handV.subarray(0, nv * STRIDE), gl.DYNAMIC_DRAW);
+      gl.bufferData(gl.ARRAY_BUFFER, this.handV.subarray(0, r.nv * STRIDE), gl.DYNAMIC_DRAW);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ibo);
-      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, this.handI.subarray(0, ni), gl.DYNAMIC_DRAW);
-      gl.drawElements(gl.TRIANGLES, ni, gl.UNSIGNED_SHORT, 0);
-      if (o.symbols && o.hand.mat === 0) {
-        const pts = [];
-        this.handPts.forEach((P, hi) => P.forEach((q, j) => pts.push([q[0], q[1], q[2] - 0.03, hi * 21 + j])));
-        const P0 = this.handPts[0];
-        const pw = Math.hypot(P0[9][0] - P0[0][0], P0[9][1] - P0[0][1]) * this.H;
-        this.points(pts, Math.max(10, pw * 0.3 * (1 + o.kick * 0.25)), o, 0.33);
-      }
-    });
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, this.handI.subarray(0, r.ni), gl.DYNAMIC_DRAW);
+      return true;
+    }, () => gl.drawElements(gl.TRIANGLES, hN, gl.UNSIGNED_SHORT, 0), () => {
+      const pts = [];
+      this.handPts.forEach((P, hi) => P.forEach((q, j) => pts.push([q[0], q[1], q[2] - 0.03, hi * 21 + j])));
+      const P0 = this.handPts[0];
+      const pw = Math.hypot(P0[9][0] - P0[0][0], P0[9][1] - P0[0][1]) * this.H;
+      this.points(pts, Math.max(10, pw * 0.3 * (1 + o.kick * 0.25)), o, 0.33);
+    }, () => { let x = 0, y = 0; for (const P of this.handPts) { x += P[9][0]; y += P[9][1]; } const n = this.handPts.length || 1; return [x / n, y / n]; });
     gl.disable(gl.DEPTH_TEST);
     gl.bindVertexArray(null);
   }

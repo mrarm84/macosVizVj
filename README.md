@@ -8,7 +8,7 @@ It brings together the FX from my OBS plugins:
   - **Face mesh**: the 468-point MediaPipe tessellation (thin triangle edges) over an opaque lit surface, so your real face never shows through. A dot with a random **Wingdings** symbol sits on the mesh nodes, reshuffled on the beat.
   - **3D hands**: a model per hand (tapered tubes, joint spheres, palm slab), with real depth from MediaPipe's world landmarks, plus a drop shadow.
 
-  Each layer has 8 materials: MediaPipe mesh, UV grid (thin lines, a symbol dot on every node), wireframe, hologram, chrome, toon, checker and dots. Each layer also has its own blend mode, and you can swap their order.
+  Each layer has 9 materials: MediaPipe mesh, UV grid (thin lines, a symbol dot on every node), wireframe, hologram, chrome, toon, checker, dots and **tron grid** (neon grid lines on a dark glossy body, rim glow, a scan pulse on the beat). Face and hands can each be **stacked up to 3 copies**, each with its own material, merged with XOR, difference, add, multiply, screen, exclusion, subtract, overlay or dodge, and optionally spread apart. Each layer also has its own blend mode, and you can swap their order.
 
 On top of those: VHS, digital glitch, chromatic aberration, kaleidoscope, mirror, feedback layering, datamosh, CRT, pixelate, posterize, palettes, bloom, noise, invert and strobe. Everything is one WebGL2 pipeline: tracked layers → scene → bokeh at half resolution → post. There's no text on screen apart from the `?` help sheet. A quiet loader (hairline rose curves, a thin progress line, tiny text) runs while the camera, mic and models start.
 
@@ -49,13 +49,13 @@ Browser dev: `cd web && python3 -m http.server` → http://localhost:8000. Click
 | O | mirror | L\|R / T/B / quad / diagonal |
 | P | kaleidoscope | 3 / 4 / 6 / 8 / 12 segments |
 | A | **fractals**: up to 3 randomized layers, each pulsing to bass / mids / highs (more layers at higher levels; 3× = new random set) | mixed / julia / kali / apollonian / burning ship |
-| D | **face mesh** | MediaPipe mesh / UV grid / wireframe / hologram / chrome / toon / checker / dots |
+| D | **face mesh** | MediaPipe mesh / UV grid / wireframe / hologram / chrome / toon / checker / dots / tron grid |
 | F | feedback (layering) | trails / zoom / spin / echo hue |
 | G | fractal blend mode | 18 modes |
 | H | overlay | skeleton / mesh dots / tessellation / HUD brackets / everything |
 | J | camera image (off by default) | color / mono / dim |
 | K | hand warp | swirl / bulge / ripple |
-| L | **3D hands** | same 8 materials |
+| L | **3D hands** | same 9 materials |
 | Z | palette | game boy / CGA / thermal / sepia / neon duo / 1-bit / amber |
 | C | CRT | curved / flat / fishbowl |
 | V | datamosh smear | horizontal / vertical / melt |
@@ -68,6 +68,8 @@ Browser dev: `cd web && python3 -m http.server` → http://localhost:8000. Click
 | S | symbols on/off · 2× = new random symbols |
 | X | face layer blend mode (18, ⇧ = back, 3× = random) · ⌥N = hands blend mode |
 | ⌥O | hands above / below face · ⌥G = grid density |
+| ⌥F / ⌥H | face / hand stack: 1 → 2 → 3 copies (⇧ removes one · 2× = random materials and merges) |
+| ⌥M | merge mode of the copies (⇧ = back) · ⌥T = material of the copies · ⌥E = spread between copies (none / small / big) |
 | ⌥D / ⌥L / ⌥K | **lock** face / hands / both: the model freezes in its current pose, stops following the camera and slowly floats in space (drift, tilt, turn). Press again to go back to live tracking. |
 | 1–9, 0 | region FX: blur, pixelate, RGB glitch, 1-bit dither, game boy, posterize, thermal, invert, neon edges, halftone (⇧1–5: CRT, solid, tint, VHS, soft glow) · 2× stronger · 3× invert region |
 | , . | previous / next region (face, face skin, eyes, mouth, eyes + mouth, eye bar, hands, face + hands, whole) · `/` invert region |

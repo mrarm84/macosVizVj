@@ -108,9 +108,10 @@ void deco_all(vec2 uv, inout vec3 col){
 
 // ---------------------------------------------------------------- pass 1: scene
 export const SCENE = COMMON + `
-uniform sampler2D uCam, uPrev, uAudio, uMask, uOver, uFaceL, uHandL;
+uniform sampler2D uCam, uPrev, uAudio, uMask, uOver, uFaceL, uHandL, uFaceL2, uFaceL3, uHandL2, uHandL3;
 uniform float uFaceOp, uHandOp, uHandsAbove;
 uniform int uFaceBlend, uHandBlend;
+uniform int uFaceN, uHandN, uFaceM2, uFaceM3, uHandM2, uHandM3; // stacked copies + their merge modes
 uniform float uCamAspect, uHasCam, uCamOn;
 uniform int uCamMode;
 uniform int uRFx; uniform float uRAmt, uRStr, uRInv;
@@ -375,6 +376,20 @@ vec4 fractals(vec2 q){
   }
   return vec4(acc, al);
 }
+// a model and its stacked copies: copy 1 with its blend mode, copies 2-3 merged on top (xor, difference, add…)
+vec3 faceStack(vec3 col, vec4 fl){
+  col = layerOver(col, fl, uFaceBlend, uFaceOp);
+  if (uFaceN > 1) col = layerOver(col, texture(uFaceL2, vUv), uFaceM2, uFaceOp);
+  if (uFaceN > 2) col = layerOver(col, texture(uFaceL3, vUv), uFaceM3, uFaceOp);
+  return col;
+}
+vec3 handStack(vec3 col, vec4 hl){
+  col = layerOver(col, hl, uHandBlend, uHandOp);
+  if (uHandN > 1) col = layerOver(col, texture(uHandL2, vUv), uHandM2, uHandOp);
+  if (uHandN > 2) col = layerOver(col, texture(uHandL3, vUv), uHandM3, uHandOp);
+  return col;
+}
+
 float maskAt(vec2 uv){
   vec2 m = vec2(uv.x, 1.0 - uv.y);
   vec2 o = 2.0 / vec2(textureSize(uMask, 0));
@@ -410,8 +425,8 @@ void main(){
       sh += texture(uHandL, vUv + o * vec2(1.0 / ASP, 1.0)).a * uHandOp + texture(uFaceL, vUv + o * 0.6 * vec2(1.0 / ASP, 1.0)).a * uFaceOp * 0.6;
     }
     col *= 1.0 - 0.5 * clamp(sh / 5.0, 0.0, 1.0);
-    if (uHandsAbove > 0.5){ col = layerOver(col, fl, uFaceBlend, uFaceOp); col = layerOver(col, hl, uHandBlend, uHandOp); }
-    else { col = layerOver(col, hl, uHandBlend, uHandOp); col = layerOver(col, fl, uFaceBlend, uFaceOp); }
+    if (uHandsAbove > 0.5){ col = faceStack(col, fl); col = handStack(col, hl); }
+    else { col = handStack(col, hl); col = faceStack(col, fl); }
   }
 
 

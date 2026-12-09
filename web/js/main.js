@@ -153,7 +153,7 @@ def('KeyL', 'hand3d', 'HANDS 3D', MATERIALS, 3, 1);
 
 const S = {
   time: 0, speed: 1, hue: 0, hueSpin: 0, objScale: 1,
-  explode: 0, lenses: [], selLens: -1, mouseT: -1e9, drag: null,
+  explode: 0, stack: { face: [{}], hand: [{}] }, mergeIdx: 0, spread: 1, lenses: [], selLens: -1, mouseT: -1e9, drag: null,
   rot: [0, 0, 0], spin: 1, spinBoost: 0,
   rfx: 0, rfxLevel: 2, rfxBurst: 0, region: 1, regionInv: false, rfxAuto: false,
   fbZoom: 0, fbRot: 0, tunnel: 0,
@@ -277,7 +277,7 @@ function resetFx(full) {
   for (const f of Object.values(FX)) { f.level = 0; f.burst = 0; }
   FX.viz.level = 2; FX.camera.level = 0; FX.layer.level = 3; FX.layer.variant = 0; FX.lens.level = 0; FX.bokeh.level = 0; FX.face3d.level = 3; FX.hand3d.level = 3;
   S.rfx = 0; S.regionInv = false; S.rfxAuto = false; S.hueSpin = 0; S.tunnel = 0; S.freeze = false; S.fbZoom = 0; S.fbRot = 0;
-  if (full) { S.objScale = 1; S.speed = 1; S.hue = 0; S.spin = 1; S.lenses = []; FX.face3d.variant = 0; FX.hand3d.variant = 1; FX.feedback.level = 1; FX.bloom.level = 1; }
+  if (full) { S.stack = { face: [{}], hand: [{}] }; S.spread = 1; S.objScale = 1; S.speed = 1; S.hue = 0; S.spin = 1; S.lenses = []; FX.face3d.variant = 0; FX.hand3d.variant = 1; FX.feedback.level = 1; FX.bloom.level = 1; }
   comboBanner(full ? 'FULL RESET' : 'CLEAN', 'RESET');
 }
 
@@ -389,11 +389,28 @@ function layerKey(code, n, m) {
     case 'KeyN': S.handBlend = (S.handBlend + step + nb) % nb; if (!FX.hand3d.level) FX.hand3d.level = 2; return true;
     case 'KeyO': S.handsAbove = !S.handsAbove; return true;
     case 'KeyG': S.layerGrid = [1, 1.6, 0.6][([1, 1.6, 0.6].indexOf(S.layerGrid) + 1) % 3]; return true;
+    case 'KeyF': stackTap('face', n, m); return true;
+    case 'KeyH': stackTap('hand', n, m); return true;
+    case 'KeyM': { const k = (S.mergeIdx + step + MERGES.length) % MERGES.length; S.mergeIdx = k; for (const w of ['face', 'hand']) { const st = S.stack[w]; if (st[1]) st[1].blend = MERGES[k]; if (st[2]) st[2].blend = MERGES[(k + 3) % MERGES.length]; } return true; }
+    case 'KeyT': { for (const w of ['face', 'hand']) S.stack[w].forEach((c, i) => { if (i) c.mat = (c.mat + step + MATERIALS.length) % MATERIALS.length; }); return true; }
+    case 'KeyE': S.spread = [0, 1, 2.2][([0, 1, 2.2].indexOf(S.spread) + 1) % 3]; return true;
     case 'KeyD': lockTap('face'); return true;
     case 'KeyL': lockTap('hands'); return true;
     case 'KeyK': { const on = !(tracker.faceLocked && tracker.handsLocked); for (const w of ['face', 'hands']) if ((w === 'face' ? tracker.faceLocked : tracker.handsLocked) !== on) lockTap(w); return true; }
   }
   return false;
+}
+
+// stacked copies of the face / hand model, merged with blend modes (⌥F / ⌥H)
+const MERGES = [10, 8, 1, 3, 4, 9, 2, 5, 15];   // XOR, difference, add, multiply, screen, exclusion, subtract, overlay, dodge
+function stackTap(w, n, m) {
+  const st = S.stack[w], f = FX[w === 'face' ? 'face3d' : 'hand3d'];
+  if (!f.level) f.level = 3;
+  const extra = () => ({ mat: (Math.random() * MATERIALS.length) | 0, blend: MERGES[(Math.random() * MERGES.length) | 0] });
+  if (n >= 2) { for (let i = 1; i < st.length; i++) st[i] = extra(); if (st.length < 2) st.push(extra()); return; }
+  if (m.shiftKey) { if (st.length > 1) st.pop(); return; }
+  if (st.length >= 3) st.length = 1;
+  else st.push({ mat: st.length === 1 ? MATERIALS.indexOf('tron grid') : (f.variant + 3) % MATERIALS.length, blend: MERGES[st.length === 1 ? 0 : 1] });
 }
 
 // lock face / hands: freeze the current pose (no more camera for it), it then floats in space
@@ -683,6 +700,7 @@ $('help').innerHTML = `<h1>VJ SAVER — keys</h1><p>ESC is the only way out. Tap
 <div><kbd>- =</kbd>speed <kbd>[ ]</kbd>fractal zoom · A 3× = new random fractal <kbd>; '</kbd>feedback zoom / rotate</div>
 <div><kbd>⌥N</kbd>hand layer blend mode (18, ⇧ back) <kbd>⌥O</kbd>hands above/below face</div>
 <div><kbd>⌥G</kbd>grid density</div>
+<div><kbd>⌥F</kbd>/<kbd>⌥H</kbd> face / hand layers 1→2→3 stacked copies (⇧ remove · 2× random materials + merges) · <kbd>⌥M</kbd> merge mode (XOR, difference, add, multiply, screen, exclusion, subtract, overlay, dodge) · <kbd>⌥T</kbd> material of the copies · <kbd>⌥E</kbd> spread between copies</div>
 <div><kbd>⌥D</kbd>lock face · <kbd>⌥L</kbd>lock hands · <kbd>⌥K</kbd>lock / unlock both: the model stops following the camera and floats in space</div>
 <div><kbd>F1-F12</kbd>preset · 2× save <kbd>\`</kbd>lens outlines <kbd>\\</kbd>render scale <kbd>⇪</kbd>freeze</div>
 <div><kbd>PgUp/Dn</kbd>beat sensitivity <kbd>Home</kbd>hue reset · any other key = random hit · pinch fingers = hit</div>
@@ -763,8 +781,8 @@ function frame(nowMs) {
   const faceOn = FX.face3d.level > 0, handOn = FX.hand3d.level > 0;
   if (faceOn || handOn) {
     layers.render(tracker, {
-      face: { on: faceOn, mat: FX.face3d.variant, glow: FX.face3d.burst, grid: S.layerGrid },
-      hand: { on: handOn, mat: FX.hand3d.variant, glow: FX.hand3d.burst, grid: S.layerGrid },
+      face: { on: faceOn, mat: FX.face3d.variant, glow: FX.face3d.burst, grid: S.layerGrid, stack: S.stack.face, spread: S.spread },
+      hand: { on: handOn, mat: FX.hand3d.variant, glow: FX.hand3d.burst, grid: S.layerGrid, stack: S.stack.hand, spread: S.spread },
       hue: S.hue, time: S.time, bass, kick: S.kick, camTex, camAsp, hasCam,
       seed: S.glyphSeed, symbols: S.glyphs,
     });
@@ -781,8 +799,11 @@ function frame(nowMs) {
   gl.useProgram(progScene.p);
   bindTex(0, camTex); bindTex(1, src.tex); bindTex(2, audioTex); bindTex(3, maskTex); bindTex(4, overTex);
   bindTex(5, layers.face.tex); bindTex(6, layers.hand.tex);
+  bindTex(7, layers.faceT[1].tex); bindTex(8, layers.faceT[2].tex); bindTex(9, layers.handT[1].tex); bindTex(10, layers.handT[2].tex);
   setU(progScene, {
-    uCam: 0, uPrev: 1, uAudio: 2, uMask: 3, uOver: 4, uFaceL: 5, uHandL: 6,
+    uCam: 0, uPrev: 1, uAudio: 2, uMask: 3, uOver: 4, uFaceL: 5, uHandL: 6, uFaceL2: 7, uFaceL3: 8, uHandL2: 9, uHandL3: 10,
+    uFaceN: S.stack.face.length, uHandN: S.stack.hand.length,
+    uFaceM2: S.stack.face[1]?.blend ?? 0, uFaceM3: S.stack.face[2]?.blend ?? 0, uHandM2: S.stack.hand[1]?.blend ?? 0, uHandM3: S.stack.hand[2]?.blend ?? 0,
     uFaceOp: faceOn ? Math.min(1, amt(FX.face3d) + 0.25) : 0, uHandOp: handOn ? Math.min(1, amt(FX.hand3d) + 0.25) : 0,
     uFaceBlend: S.faceBlend, uHandBlend: S.handBlend, uHandsAbove: S.handsAbove ? 1 : 0,
     uRes: [W, H], uTime: S.time,
