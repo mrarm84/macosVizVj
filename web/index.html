@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>VJ Saver</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: none; user-select: none; -webkit-user-select: none; }
+  canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  video { display: none; }
+  .ui { position: fixed; pointer-events: none; font-family: Menlo, 'SF Mono', monospace; color: #fff; text-shadow: 0 0 6px rgba(0,0,0,.9), 2px 0 rgba(255,0,90,.55), -2px 0 rgba(0,230,255,.55); }
+  #hud { left: 24px; bottom: 22px; font-size: 13px; line-height: 1.55; opacity: 0; transition: opacity .6s; }
+  #hud.show { opacity: .92; }
+  #hud div { white-space: nowrap; }
+  #hud div.sel { color: #fff36b; }
+  #hud kbd { display: inline-block; min-width: 1.6em; padding: 0 .35em; margin-right: .6em; border: 1px solid rgba(255,255,255,.55); border-radius: 3px; text-align: center; font-family: inherit; }
+  #hud i { font-style: normal; margin: 0 .7em; letter-spacing: -1px; color: #6bffe1; }
+  #hud em { font-style: normal; opacity: .7; }
+  #hud .meta { margin-top: 8px; opacity: .6; font-size: 11px; }
+  #toast { top: 26px; left: 50%; transform: translateX(-50%); font-size: 18px; letter-spacing: 2px; opacity: 0; white-space: nowrap; }
+  #toast.show { animation: toast 1.6s ease-out forwards; }
+  @keyframes toast { 0% { opacity: 1; transform: translateX(-50%) skewX(-12deg) scale(1.15); } 12% { transform: translateX(-50%) skewX(0) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; } }
+  #combo { inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; opacity: 0; }
+  #combo small { font-size: 22px; letter-spacing: 14px; color: #ff2d8a; }
+  #combo b { position: relative; font-size: min(11vw, 140px); font-style: italic; font-weight: 900; letter-spacing: -2px; font-family: 'Helvetica Neue', Impact, sans-serif;
+    color: #fff; text-shadow: 6px 0 #ff0059, -6px 0 #00e5ff, 0 0 40px rgba(255,255,255,.6); }
+  #combo b::after { content: attr(data-t); position: absolute; left: 0; top: 0; color: #fff36b; clip-path: inset(40% 0 45% 0); transform: translateX(14px); opacity: .9; }
+  #combo.show { animation: combo 1.9s cubic-bezier(.2,.9,.2,1) forwards; }
+  @keyframes combo { 0% { opacity: 0; transform: scale(2.4) rotate(-6deg); filter: blur(8px); } 10% { opacity: 1; transform: scale(.95) rotate(0); filter: blur(0); }
+    16% { transform: scale(1.04) translateX(-8px); } 20% { transform: scale(1) translateX(6px); } 24% { transform: translateX(0); } 70% { opacity: 1; } 100% { opacity: 0; transform: scale(1.12); } }
+  #chain { right: 32px; top: 26px; font-size: 44px; font-weight: 900; font-style: italic; font-family: 'Helvetica Neue', Impact, sans-serif; opacity: 0; transition: opacity .3s; color: hsl(calc(60 - var(--e,0) * 60), 100%, 60%); transform: scale(calc(1 + var(--e,0) * .5)); transform-origin: right top; }
+  #chain.show { opacity: 1; }
+  #osd { inset: 34px 46px; display: none; justify-content: space-between; align-items: flex-start; font-size: 30px; font-family: 'VT323', 'Courier New', monospace; font-weight: bold; text-shadow: 2px 2px 0 rgba(0,0,0,.6); }
+  #osd span:last-child { align-self: flex-end; text-align: right; }
+  #osd.show { display: flex; }
+  #help { inset: 0; padding: 4vh 5vw; background: rgba(0,0,0,.78); font-size: 13px; line-height: 1.6; display: none; overflow: hidden; }
+  #help.show { display: block; }
+  #help h1 { margin: 0 0 4px; font-size: 26px; letter-spacing: 4px; } #help h2 { margin: 18px 0 6px; font-size: 16px; letter-spacing: 3px; color: #ff2d8a; }
+  #help p { opacity: .8; margin: 0 0 14px; }
+  #help .cols { columns: 3 340px; column-gap: 32px; }
+  #help .cols div { break-inside: avoid; margin-bottom: 3px; }
+  #help kbd { display: inline-block; min-width: 1.4em; padding: 0 .35em; margin-right: .5em; border: 1px solid rgba(255,255,255,.5); border-radius: 3px; font-family: inherit; color: #6bffe1; }
+  #help em { opacity: .55; font-style: normal; }
+  #status { right: 16px; bottom: 12px; font-size: 11px; opacity: .5; }
+  body.ended::after { content: 'ended — reload to restart'; position: fixed; inset: 0; display: grid; place-items: center; background: #000; color: #888; font: 14px Menlo, monospace; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<video id="cam" playsinline muted autoplay></video>
+<div id="osd" class="ui"></div>
+<div id="hud" class="ui"></div>
+<div id="toast" class="ui"></div>
+<div id="chain" class="ui"></div>
+<div id="combo" class="ui"></div>
+<div id="help" class="ui"></div>
+<div id="status" class="ui"></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
