@@ -1,6 +1,6 @@
 # VJ Saver — macOS VJ screen saver
 
-Your face as a 3D MediaPipe mesh, your hands as 3D models, an audio visualizer, thick magnifier lenses you drop with the mouse, and a stack of FX. Tracking is MediaPipe face and hands. The camera image itself (the room) is hidden by default: you see only the models. You play it live from the keyboard: every key does something, and multi-taps and key sequences fire combos. **ESC is the only way out.**
+Your face as a 3D MediaPipe mesh, your hands as 3D models, layered 2D fractals that react to the music, thick magnifier lenses you drop with the mouse, and a stack of FX. Tracking is MediaPipe face and hands. The camera image itself (the room) is hidden by default: you see only the models. You play it live from the keyboard: every key does something, and multi-taps and key sequences fire combos. **ESC is the only way out.**
 
 It brings together the FX from my OBS plugins:
 - **[obsFxLens](https://github.com/mrarm84/obsFxLens)**: Beat Lens, up to 4 lenses with bokeh, optics (magnification, fisheye, chromatic aberration, glass rim) and a band-split beat detector. Here they're **thick glass magnifiers you click onto the screen**. Each one pulses to its own band (bass, mids, highs, full). The auto layouts that follow your face and hands are still there as variants.
@@ -10,7 +10,7 @@ It brings together the FX from my OBS plugins:
 
   Each layer has 8 materials: MediaPipe mesh, UV grid (thin lines, a symbol dot on every node), wireframe, hologram, chrome, toon, checker and dots. Each layer also has its own blend mode, and you can swap their order.
 
-On top of those: VHS, digital glitch, chromatic aberration, kaleidoscope, mirror, feedback layering, datamosh, CRT, pixelate, posterize, palettes, edges, bloom, noise, invert and strobe. Everything is one WebGL2 pipeline: tracked layers → scene → bokeh at half resolution → post. There's no text on screen apart from the `?` help sheet. A text-free loader animation runs while the camera, mic and models start.
+On top of those: VHS, digital glitch, chromatic aberration, kaleidoscope, mirror, feedback layering, datamosh, CRT, pixelate, posterize, palettes, bloom, noise, invert and strobe. Everything is one WebGL2 pipeline: tracked layers → scene → bokeh at half resolution → post. There's no text on screen apart from the `?` help sheet. A quiet loader (hairline rose curves, a thin progress line, tiny text) runs while the camera, mic and models start.
 
 ## Why an app plus a `.saver`
 
@@ -28,7 +28,7 @@ The page is served by a tiny file server on `127.0.0.1`, inside the app (localho
 ./install.sh --uninstall
 build/VJSaver.app/Contents/MacOS/VJSaver --show   # run the show right now
 ```
-The first run asks for camera and microphone access. Without a camera you get a synthwave grid. Without a mic a synthetic 124 BPM beat drives everything.
+The first run asks for camera and microphone access. Without a camera you get a dark starfield. Without a mic a synthetic 124 BPM beat drives everything.
 
 Browser dev: `cd web && python3 -m http.server` → http://localhost:8000. Click to go fullscreen.
 
@@ -42,16 +42,16 @@ Browser dev: `cd web && python3 -m http.server` → http://localhost:8000. Click
 | W | digital glitch | blocks / tear / corrupt / quantize |
 | E | chromatic aberration | radial / split / wobble |
 | R | **lens** (off by default) | click lenses / face focus / face + hands / tilt-shift / loupe / jump |
-| T | bokeh shape | round / blades / anamorphic / swirly / mirror donut / soft |
+| T | bokeh (off by default) | round / blades / anamorphic / swirly / mirror donut / soft |
 | Y | pixelate | square / scanline / chunky |
 | U | posterize | Bayer dither |
 | I | invert | full / on beat / solar |
 | O | mirror | L\|R / T/B / quad / diagonal |
 | P | kaleidoscope | 3 / 4 / 6 / 8 / 12 segments |
-| A | visualizer | bars / wave ring / bars + wave / EQ / orbit dots |
+| A | **fractals**: up to 3 randomized layers, each pulsing to bass / mids / highs (more layers at higher levels; 3× = new random set) | mixed / julia / kali / apollonian / burning ship |
 | D | **face mesh** | MediaPipe mesh / UV grid / wireframe / hologram / chrome / toon / checker / dots |
 | F | feedback (layering) | trails / zoom / spin / echo hue |
-| G | visualizer blend mode | 18 modes |
+| G | fractal blend mode | 18 modes |
 | H | overlay | skeleton / mesh dots / tessellation / HUD brackets / everything |
 | J | camera image (off by default) | color / mono / dim |
 | K | hand warp | swirl / bulge / ripple |
@@ -75,7 +75,7 @@ Browser dev: `cd web && python3 -m http.server` → http://localhost:8000. Click
 | Backspace | clean · 2× full reset |
 | Tab | auto VJ on/off (on by default; pauses for 20 s after you play) |
 | ⇧ + arrows | spin / hue |
-| − = | speed · `[ ]` visualizer size · `; '` feedback zoom / rotate |
+| − = | speed · `[ ]` fractal zoom · `; '` feedback zoom / rotate |
 | F1–F12 | load preset · **2× = save** |
 | \` | lens outlines · `\` render scale · ⇪ freeze |
 | PgUp/PgDn | beat sensitivity · Home hue reset · End removes all lenses |
@@ -115,7 +115,7 @@ Combos are shown visually (flash, aberration and glitch hit), with no captions. 
 
 ## Files
 
-- `web/js/shaders.js`: scene (camera, region FX, 3D layers, visualizer, blend modes, feedback), bokeh gather, post FX
+- `web/js/shaders.js`: scene (camera, region FX, 3D layers, fractals, blend modes, feedback), bokeh gather, post FX
 - `web/js/main.js`: state, keys, multi-tap, combos, auto VJ, lens layouts, render loop, HUD
 - `web/js/audio.js`: mic FFT and band-split beat detector (port of obsFxLens)
 - `web/js/tracker.js`: MediaPipe face and hands (with world landmarks), region masks, overlays

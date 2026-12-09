@@ -18,10 +18,14 @@
   #help kbd { display: inline-block; min-width: 1.4em; padding: 0 .35em; margin-right: .5em; border: 1px solid rgba(255,255,255,.5); border-radius: 3px; font-family: inherit; color: #6bffe1; }
   #help em { opacity: .55; font-style: normal; }
   #help .stats { margin-top: 18px; opacity: .55; font-size: 11px; white-space: normal; }
-  #loader { position: fixed; inset: 0; z-index: 10; background: #000; pointer-events: none; }
-  #loader canvas { width: 100%; height: 100%; display: block; }
-  #loader.out { animation: lout .9s cubic-bezier(.6,0,.2,1) forwards; }
-  @keyframes lout { 0% { opacity: 1; filter: none; } 30% { opacity: 1; filter: hue-rotate(90deg) saturate(3) brightness(1.8); } 100% { opacity: 0; filter: blur(14px) brightness(3); transform: scale(1.25); } }
+  #loader { position: fixed; inset: 0; z-index: 10; background: #000; pointer-events: none; display: grid; place-items: center; }
+  #loader canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #loader .mark { position: relative; margin-top: 30vh; display: flex; flex-direction: column; align-items: center; gap: 10px; font: 300 10px/1 'SF Mono', Menlo, monospace; letter-spacing: .5em; text-transform: lowercase; color: rgba(255,255,255,.55); }
+  #loader .bar { width: 120px; height: 1px; background: rgba(255,255,255,.12); overflow: hidden; }
+  #loader .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #6bffe1, #ff2d8a); transition: width .5s cubic-bezier(.2,.8,.2,1); }
+  #loader .pct { font-size: 9px; letter-spacing: .3em; color: rgba(255,255,255,.3); }
+  #loader.out { animation: lout 1s cubic-bezier(.6,0,.2,1) forwards; }
+  @keyframes lout { to { opacity: 0; filter: blur(8px); transform: scale(1.04); } }
   body.ended::after { content: 'ended — reload to restart'; position: fixed; inset: 0; display: grid; place-items: center; background: #000; color: #888; font: 14px Menlo, monospace; }
 </style>
 </head>
@@ -29,16 +33,17 @@
 <canvas id="gl"></canvas>
 <video id="cam" playsinline muted autoplay></video>
 <div id="help" class="ui"></div>
-<div id="loader"><canvas></canvas></div>
+<div id="loader"><canvas></canvas><div class="mark"><span>vj saver</span><div class="bar"><i></i></div><span class="pct">0</span></div></div>
 <script>
-// loader: no text, just a segmented progress ring that fills as GL, camera, mic and the models come up
+// loader: a slow hairline figure (rotating rose curves) and a thin progress line with tiny text
 (() => {
   const STEPS = ['gl', 'camera', 'mic', 'wasm', 'hands', 'face'];
   const done = new Set();
   const el = document.getElementById('loader'), cv = el.querySelector('canvas'), x = cv.getContext('2d');
+  const bar = el.querySelector('.bar i'), pct = el.querySelector('.pct');
   const t0 = performance.now();
+  const k1 = 3 + ((Math.random() * 4) | 0), k2 = k1 + 2 + ((Math.random() * 3) | 0);
   let shown = 0, finished = false, outT = 0, raf = 0;
-  const parts = Array.from({ length: 90 }, (_, i) => ({ a: Math.random() * 6.283, r: 0.55 + Math.random() * 0.9, s: (Math.random() - 0.5) * 1.4, z: Math.random() }));
   window.__loader = {
     step(k) { if (k === 'models') ['wasm', 'hands', 'face'].forEach(s => done.add(s)); else done.add(k); },
   };
@@ -49,53 +54,33 @@
     const W = innerWidth * dpr, H = innerHeight * dpr;
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     const target = done.size / STEPS.length;
-    shown += (target - shown) * 0.08;
-    const cx = W / 2, cy = H / 2, R = Math.min(W, H) * 0.16;
-    x.fillStyle = 'rgba(0,0,0,0.28)';
+    shown += (target - shown) * 0.06;
+    bar.style.width = (target * 100).toFixed(0) + '%';
+    pct.textContent = String(Math.round(shown * 100)).padStart(2, '0');
+    x.fillStyle = 'rgba(0,0,0,0.12)';
     x.fillRect(0, 0, W, H);
+    const cx = W / 2, cy = H * 0.44, R = Math.min(W, H) * 0.17;
     x.globalCompositeOperation = 'lighter';
-    const out = finished ? Math.min(1, (now - outT) / 700) : 0;
-    // particles
-    for (const p of parts) {
-      p.a += p.s * 0.01 * (1 + shown * 2 + out * 20);
-      const rr = R * (p.r + out * 3 * p.z);
-      x.fillStyle = `hsla(${(p.a * 57 + t * 40) % 360},100%,65%,${0.25 + 0.5 * p.z})`;
-      x.beginPath(); x.arc(cx + Math.cos(p.a) * rr, cy + Math.sin(p.a) * rr, (1 + p.z * 2) * dpr, 0, 7); x.fill();
+    x.lineWidth = dpr * 0.75;
+    // a few nested rose curves, drawn in hairlines, that open up as loading progresses
+    for (let j = 0; j < 5; j++) {
+      const ph = t * (0.12 + j * 0.03) * (j % 2 ? -1 : 1) + j * 0.7;
+      const rr = R * (0.45 + j * 0.14) * (0.85 + 0.15 * shown);
+      const amp = 0.18 + 0.22 * shown;
+      x.strokeStyle = `hsla(${(170 + j * 38 + t * 12) % 360},90%,${60 + j * 4}%,${0.08 + 0.05 * (4 - j) * (0.4 + shown)})`;
+      x.beginPath();
+      for (let i = 0; i <= 360; i++) {
+        const a = (i / 360) * Math.PI * 2;
+        const r = rr * (1 + amp * Math.sin(k1 * a + ph) * Math.cos(k2 * a - ph * 0.6));
+        const px = cx + Math.cos(a + ph * 0.3) * r, py = cy + Math.sin(a + ph * 0.3) * r;
+        i ? x.lineTo(px, py) : x.moveTo(px, py);
+      }
+      x.stroke();
     }
-    // segmented progress ring
-    const N = 64;
-    for (let i = 0; i < N; i++) {
-      const f = i / N;
-      const a = f * 6.283 - 1.5708 + t * 0.15;
-      const lit = f < shown;
-      const wob = lit ? 0.5 + 0.5 * Math.sin(t * 6 - i * 0.4) : 0;
-      const r0 = R * (1 + out * 1.5), r1 = r0 + R * (0.12 + 0.18 * wob) * (lit ? 1 : 0.35);
-      x.strokeStyle = lit ? `hsl(${(f * 300 + t * 60) % 360},100%,${55 + wob * 20}%)` : 'rgba(255,255,255,0.08)';
-      x.lineWidth = R * 0.045;
-      x.beginPath(); x.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); x.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); x.stroke();
-    }
-    // inner orbiting arcs
-    for (let k = 0; k < 3; k++) {
-      const rr = R * (0.78 - k * 0.17) * (1 - out * 0.6);
-      const a0 = t * (1.4 - k * 0.9) * (k % 2 ? -1 : 1) + k;
-      x.strokeStyle = `hsla(${(t * 50 + k * 110) % 360},100%,60%,0.8)`;
-      x.lineWidth = R * 0.03;
-      x.beginPath(); x.arc(cx, cy, rr, a0, a0 + 1.2 + shown * 3); x.stroke();
-    }
-    // core
-    const pr = R * (0.12 + 0.05 * Math.sin(t * 5) + shown * 0.1 + out * 0.8);
-    const g = x.createRadialGradient(cx, cy, 0, cx, cy, pr * 2.5);
-    g.addColorStop(0, 'rgba(255,255,255,0.95)'); g.addColorStop(0.3, `hsla(${t * 80 % 360},100%,60%,0.6)`); g.addColorStop(1, 'rgba(0,0,0,0)');
-    x.fillStyle = g; x.beginPath(); x.arc(cx, cy, pr * 2.5, 0, 7); x.fill();
     x.globalCompositeOperation = 'source-over';
-    // RGB-split scan glitch
-    if (Math.random() < 0.06 + out * 0.5) {
-      const y = Math.random() * H, h = (4 + Math.random() * 30) * dpr;
-      x.drawImage(cv, 0, y, W, h, (Math.random() - 0.5) * 40 * dpr, y, W, h);
-    }
-    const ready = (done.size >= STEPS.length || t > 25) && t > 1.4;
+    const ready = (done.size >= STEPS.length || t > 25) && t > 1.6;
     if (ready && !finished) { finished = true; outT = now; el.classList.add('out'); }
-    if (finished && now - outT > 950) { cancelAnimationFrame(raf); el.remove(); }
+    if (finished && now - outT > 1050) { cancelAnimationFrame(raf); el.remove(); }
   }
   raf = requestAnimationFrame(draw);
 })();

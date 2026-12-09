@@ -117,10 +117,8 @@ uniform int uRFx; uniform float uRAmt, uRStr, uRInv;
 uniform vec3 uFxCol;
 uniform vec4 uHandA, uHandB;
 uniform float uWarp; uniform int uWarpMode;
-uniform int uShapeA, uShapeB; uniform float uMorph, uDisp, uWire, uObjScale, uObjOn, uChrome;
-uniform int uDispMode, uChromeMode;
-uniform vec3 uRot;
-uniform int uViz; uniform float uVizAmt;
+uniform float uObjScale;
+uniform int uViz; uniform float uVizAmt; uniform vec4 uFrL[3]; uniform float uFrN;
 uniform int uBlend; uniform float uLayerOp;
 uniform float uFb, uFbZoom, uFbRot; uniform int uFbMode;
 uniform float uBass, uMid, uHigh, uLevel, uKick, uHue, uOverOp;
@@ -135,21 +133,9 @@ vec2 camUV(vec2 uv){
 
 vec3 procBg(vec2 uv){
   vec2 q = (uv - 0.5) * vec2(ASP, 1.0);
-  vec3 c = mix(vec3(0.01, 0.0, 0.04), vec3(0.12, 0.02, 0.18), smoothstep(-0.1, 0.5, q.y));
-  float st = step(0.997, hash12(floor(uv * uRes * 0.5)));
-  c += st * (0.5 + 0.5 * sin(uTime * 3.0 + hash12(floor(uv*uRes)) * 40.0)) * step(0.0, q.y);
-  float hz = -0.06;
-  if (q.y < hz){
-    float d = hz - q.y;
-    float z = 0.35 / d;
-    float x = q.x * z;
-    float zz = z + uTime * (1.2 + uBass * 3.0);
-    float gx = abs(fract(x) - 0.5) / max(fwidth(x), 1e-4);
-    float gz = abs(fract(zz) - 0.5) / max(fwidth(zz), 1e-4);
-    float l = 1.0 - min(min(gx, gz), 1.0);
-    c += l * mix(vec3(1.0, 0.1, 0.8), vec3(0.1, 0.9, 1.0), 0.5 + 0.5 * sin(uHue * 6.28 + z * 0.1)) * exp(-z * 0.05) * (0.7 + uKick);
-  }
-  c += vec3(0.9, 0.2, 0.6) * exp(-abs(q.y - hz) * 40.0) * 0.4;
+  vec3 c = mix(vec3(0.0, 0.0, 0.012), vec3(0.03, 0.005, 0.05), exp(-dot(q, q) * 2.5));
+  float st = step(0.998, hash12(floor(uv * uRes * 0.5)));
+  c += st * 0.6 * (0.5 + 0.5 * sin(uTime * 2.0 + hash12(floor(uv*uRes)) * 40.0));
   return c;
 }
 
@@ -306,176 +292,89 @@ vec3 layerOver(vec3 base, vec4 lay, int mode, float op){
   return mix(base, blendRgb(clamp(base, 0.0, 1.0), lc, mode), la);
 }
 
-// ---- center object (raymarched SDF)
-float sdBox(vec3 p, vec3 b){ vec3 q = abs(p) - b; return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0); }
-float smin(float a, float b, float k){ float h = clamp(0.5 + 0.5*(b - a)/k, 0.0, 1.0); return mix(b, a, h) - k*h*(1.0 - h); }
-float menger(vec3 p){
-  float d = sdBox(p, vec3(1.0)); float s = 1.0;
-  for (int m = 0; m < 3; m++){
-    vec3 a = mod(p * s, 2.0) - 1.0; s *= 3.0;
-    vec3 r = abs(1.0 - 3.0 * abs(a));
-    float da = max(r.x, r.y), db = max(r.y, r.z), dc = max(r.z, r.x);
-    d = max(d, (min(da, min(db, dc)) - 1.0) / s);
+// ---- layered 2D fractals (randomized; replaces the spectrum visualizer)
+// each layer: x = kind (0 julia, 1 kali, 2 apollonian, 3 fold IFS), y = seed, z = zoom, w = spin
+vec2 cmul(vec2 a, vec2 b){ return vec2(a.x*b.x - a.y*b.y, a.x*b.y + a.y*b.x); }
+vec2 frJulia(vec2 p, float s){
+  float ph = s * 6.2831853 + uTime * 0.07 + uMid * 0.25;
+  vec2 c = vec2(cos(ph), sin(ph * 1.3)) * (0.72 + 0.06 * sin(s * 40.0)) + vec2(-0.05, 0.0);
+  vec2 z = p * 1.25; float trap = 1e3; float n = 0.0;
+  for (int i = 0; i < 40; i++){
+    z = cmul(z, z) + c;
+    trap = min(trap, abs(length(z) - 0.6 - 0.2 * uBass));
+    if (dot(z, z) > 16.0) break;
+    n += 1.0;
   }
-  return d;
+  float v = n >= 40.0 ? 0.0 : n / 40.0;
+  return vec2(exp(-trap * 18.0) * 0.8 + v * v * 0.6, trap * 2.0 + v);
 }
-float sdShape(int id, vec3 p){
-  float t = uTime;
-  if (id == 0) return length(p) - 1.0;
-  if (id == 1) return length(vec2(length(p.xz) - 0.85, p.y)) - 0.32;
-  if (id == 2) return sdBox(p, vec3(0.68)) - 0.12;
-  if (id == 3){ vec3 q = abs(p); return (q.x + q.y + q.z - 1.2) * 0.57735; }
-  if (id == 4){ float s = length(p) - 1.05; float g = abs(dot(sin(p * 5.0 + t), cos(p.yzx * 5.0))) / 5.0 - 0.03; return max(s, g) * 0.8; }
-  if (id == 5) return menger(p / 0.85) * 0.85;
-  if (id == 6){ vec3 q = p; q.xz = rot(q.y * 1.6 + sin(t) * 0.8) * q.xz; return sdBox(q, vec3(0.55, 1.0, 0.55)) * 0.6 - 0.05; }
-  if (id == 7){
-    float d = 1e9;
-    for (int i = 0; i < 5; i++){
-      float fi = float(i);
-      vec3 c = 0.55 * vec3(sin(t * 0.9 + fi * 1.7), cos(t * 1.1 + fi * 2.3), sin(t * 0.7 + fi * 3.1));
-      d = smin(d, length(p - c) - 0.38 - 0.12 * uBass, 0.35);
-    }
-    return d;
+vec2 frKali(vec2 p, float s){
+  vec2 k = vec2(0.45 + 0.4 * fract(s * 7.3), 0.35 + 0.45 * fract(s * 3.1)) + vec2(0.03, 0.02) * sin(uTime * 0.2 + s * 9.0);
+  float trap = 1e3, glow = 0.0;
+  p *= 0.8;
+  for (int i = 0; i < 12; i++){
+    p = abs(p) / max(dot(p, p), 1e-3) - k;
+    trap = min(trap, min(abs(p.x), abs(p.y)));
+    glow += exp(-dot(p, p) * 6.0);
   }
-  if (id == 8){
-    vec3 n = normalize(p + 1e-5);
-    float sp = pow(abs(sin(6.0 * atan(n.z, n.x)) * sin(6.0 * acos(clamp(n.y, -1.0, 1.0)))), 3.0);
-    return (length(p) - 0.75 - 0.45 * sp * (0.6 + uBass)) * 0.5;
-  }
-  vec2 q1 = vec2(length(p.xy) - 0.7, p.z);
-  vec3 p2 = p - vec3(0.7, 0.0, 0.0);
-  vec2 q2 = vec2(length(p2.xz) - 0.7, p2.y);
-  return min(length(q1) - 0.2, length(q2) - 0.2);
+  return vec2(exp(-trap * 40.0) * 1.4 + glow * 0.006, trap * 3.0);
 }
-vec3 objP(vec3 p){
-  p.yz = rot(uRot.x) * p.yz;
-  p.xz = rot(uRot.y) * p.xz;
-  p.xy = rot(uRot.z) * p.xy;
-  return p / uObjScale;
-}
-float map(vec3 p){
-  vec3 q = objP(p);
-  float d = uMorph >= 0.999 ? sdShape(uShapeB, q) : mix(sdShape(uShapeA, q), sdShape(uShapeB, q), uMorph);
-  if (uDisp > 0.0){
-    float k = 0.5 + uBass * 1.5;
-    if (uDispMode == 0) d += uDisp * 0.14 * k * sin(q.x * 4.0 + uTime * 2.0) * sin(q.y * 4.0 + uTime * 1.7) * sin(q.z * 4.0 + uTime * 1.3);
-    else if (uDispMode == 1) d -= uDisp * 0.2 * k * pow(abs(sin(q.x * 9.0) * sin(q.y * 9.0) * sin(q.z * 9.0)), 2.0);
-    else d += uDisp * 0.08 * k * sin(length(q) * 18.0 - uTime * 6.0);
+vec2 frApollo(vec2 p, float s){
+  float sc = 1.0, trap = 1e3;
+  float k0 = 1.1 + 0.25 * fract(s * 5.7) + 0.05 * uBass;
+  p *= 0.9;
+  for (int i = 0; i < 8; i++){
+    p = -1.0 + 2.0 * fract(0.5 * p + 0.5);
+    float r2 = max(dot(p, p), 1e-4);
+    float k = k0 / r2;
+    p *= k; sc *= k;
+    trap = min(trap, r2);
   }
-  return d * uObjScale;
+  float d = 0.25 * abs(p.y) / sc;
+  return vec2(exp(-d * 200.0) * 1.1, trap);
 }
-vec3 calcN(vec3 p){
-  vec2 e = vec2(0.002, -0.002);
-  return normalize(e.xyy * map(p + e.xyy) + e.yyx * map(p + e.yyx) + e.yxy * map(p + e.yxy) + e.xxx * map(p + e.xxx));
+vec2 frFold(vec2 p, float s){
+  // burning-ship style julia: fold to the first quadrant before squaring
+  float ph = s * 6.2831853 + uTime * 0.05;
+  vec2 c = vec2(-0.55 + 0.25 * cos(ph), -0.6 + 0.25 * sin(ph * 0.7)) + vec2(0.02 * uMid, 0.0);
+  vec2 z = p * 1.6; float trap = 1e3; float n = 0.0;
+  for (int i = 0; i < 40; i++){
+    z = abs(z);
+    z = cmul(z, z) + c;
+    trap = min(trap, min(abs(z.x), abs(z.y)));
+    if (dot(z, z) > 16.0) break;
+    n += 1.0;
+  }
+  float v = n >= 40.0 ? 0.0 : n / 40.0;
+  return vec2(exp(-trap * 30.0) * 0.8 + v * v * 0.5, trap * 3.0 + v);
 }
-vec4 object(vec2 q){
-  if (uObjOn <= 0.0) return vec4(0.0);
-  vec3 ro = vec3(0.0, 0.0, 6.0);
-  vec3 rd = normalize(vec3(q, -1.75));
-  float R = 1.9 * uObjScale * (1.0 + uDisp * 0.25);
-  float b = dot(ro, rd), c = dot(ro, ro) - R * R, h = b * b - c;
-  if (h < 0.0) return vec4(0.0);
-  float t = max(-b - sqrt(h), 0.0), tmax = -b + sqrt(h);
-  bool hit = false;
-  for (int i = 0; i < 80; i++){
-    vec3 p = ro + rd * t;
-    float d = map(p);
-    if (d < 0.0015 * t){ hit = true; break; }
-    t += d * 0.7;
-    if (t > tmax) break;
-  }
-  if (!hit) return vec4(0.0);
-  vec3 p = ro + rd * t;
-  vec3 n = calcN(p);
-  vec3 l = normalize(vec3(0.6, 0.8, 0.7));
-  float dif = max(dot(n, l), 0.0);
-  float spec = pow(max(dot(reflect(rd, n), l), 0.0), 32.0);
-  float fre = pow(1.0 - max(dot(-rd, n), 0.0), 3.0);
-  vec3 base = mix(hue3(uHue + 0.1 * n.y + uTime * 0.03), hue3(uHue + 0.45 + 0.1 * n.x), 0.5 + 0.5 * n.z);
-  vec3 col = base * (0.18 + 0.85 * dif) + spec * 0.9 + fre * hue3(uHue + 0.6) * (0.6 + uKick * 1.5);
-  if (uChrome > 0.0){
-    vec3 r = reflect(rd, n);
-    vec3 env;
-    if (uChromeMode == 0) env = camRaw(vec2(0.5) + r.xy * vec2(0.5 / ASP, 0.5)) * 1.25 + spec;
-    else if (uChromeMode == 1) env = camRaw(vUv + refract(rd, n, 0.7).xy * 0.25) * (0.7 + fre) + spec * 0.6;
-    else env = vec3(fre * 1.4) * hue3(uHue + 0.5) + camRaw(vUv) * (1.0 - fre) * 0.3;
-    col = mix(col, env, clamp(uChrome, 0.0, 1.0));
-  }
-  float alpha = 1.0;
-  if (uWire > 0.0){
-    vec3 lp = objP(p) * 4.0;
-    vec3 g = abs(fract(lp) - 0.5);
-    float w = fwidth(lp.x) + fwidth(lp.y) + fwidth(lp.z);
-    float line = 1.0 - smoothstep(0.0, max(w * 0.6, 0.02), min(min(g.x, g.y), g.z));
-    alpha = mix(1.0, line, clamp(uWire, 0.0, 1.0));
-    col = mix(col, hue3(uHue + 0.3) * 1.4 + 0.2, clamp(uWire, 0.0, 1.0) * line);
-  }
-  return vec4(col, alpha * clamp(uObjOn, 0.0, 1.0));
+vec2 fracKind(int k, vec2 p, float s){
+  if (k == 0) return frJulia(p, s);
+  if (k == 1) return frKali(p, s);
+  if (k == 2) return frApollo(p, s);
+  return frFold(p, s);
 }
-
-// ---- audio visualizer
-float fft(float x){ return texture(uAudio, vec2(clamp(x, 0.0, 1.0), 0.25)).r; }
-float wav(float x){ return texture(uAudio, vec2(clamp(x, 0.0, 1.0), 0.75)).r; }
-vec4 viz(vec2 q){
+vec4 fractals(vec2 q){
   if (uViz == 0 || uVizAmt <= 0.0) return vec4(0.0);
-  float r = length(q), a = atan(q.y, q.x);
-  float a01 = abs(a) / 3.14159265;
   vec3 acc = vec3(0.0); float al = 0.0;
-  float r0 = 0.3 * uObjScale + 0.05;
-  if (uViz == 1 || uViz == 3){
-    float nb = 72.0;
-    float id = floor(a01 * nb);
-    float bin = (id + 0.5) / nb;
-    float v = fft(bin * 0.6);
-    float fr = fract(a01 * nb);
-    float bar = smoothstep(0.15, 0.25, fr) * smoothstep(0.85, 0.75, fr);
-    float hgt = v * v * 0.45 * uVizAmt * (1.0 + uKick * 0.6) + 0.004;
-    float inb = smoothstep(r0 - 0.002, r0, r) * (1.0 - smoothstep(r0 + hgt, r0 + hgt + 0.004, r));
-    vec3 c = hue3(uHue + bin * 0.6 + uTime * 0.05) * (0.6 + 0.8 * (r - r0) / max(hgt, 0.01));
-    acc += c * bar * inb; al = max(al, bar * inb);
-    float glow = exp(-max(r - r0 - hgt, 0.0) * 40.0) * step(r0, r) * bar * 0.25 * v;
-    acc += c * glow;
+  float fall = 0.25 + 0.75 * exp(-dot(q, q) * 2.2); // strongest in the middle, fading to the edges
+  float band[3]; band[0] = uBass; band[1] = uMid; band[2] = uHigh;
+  for (int i = 0; i < 3; i++){
+    if (float(i) >= uFrN) break;
+    vec4 L = uFrL[i];
+    float fi = float(i);
+    vec2 p = rot(uTime * L.w + L.y * 6.2831853) * q;
+    p /= L.z * uObjScale * (1.0 + band[i] * 0.18 + uKick * 0.06);
+    vec2 f = fracKind(int(L.x + 0.5), p, L.y);
+    float v = clamp(f.x, 0.0, 1.5) * (0.65 + 0.8 * band[i]) * (1.0 - fi * 0.22) * fall;
+    vec3 c = hue3(uHue + L.y + f.y * 0.35 + fi * 0.33 + uTime * 0.02);
+    // layers stack screen-style so each stays readable through the others
+    vec3 lc = c * v * uVizAmt;
+    acc = 1.0 - (1.0 - acc) * (1.0 - clamp(lc, 0.0, 1.0));
+    al = max(al, clamp(v * uVizAmt, 0.0, 1.0));
   }
-  if (uViz == 2 || uViz == 3){
-    float w = wav(a01);
-    float rr = r0 + 0.2 + (w - 0.5) * 0.3 * uVizAmt;
-    float d = abs(r - rr);
-    float line = 1.0 - smoothstep(0.002, 0.005, d);
-    vec3 c = hue3(uHue + 0.5 + a01 * 0.3);
-    acc += c * (line + exp(-d * 70.0) * 0.35); al = max(al, line);
-  }
-  if (uViz == 4){
-    vec2 uv = vUv;
-    float nb = 48.0;
-    float id = floor(abs(uv.x - 0.5) * 2.0 * nb);
-    float bin = (id + 0.5) / nb;
-    float v = fft(bin * 0.65);
-    float fr = fract(abs(uv.x - 0.5) * 2.0 * nb);
-    float bar = step(0.12, fr) * step(fr, 0.88);
-    float hgt = v * v * 0.35 * uVizAmt;
-    float yy = min(uv.y, 1.0 - uv.y);
-    float seg = step(0.3, fract(yy * 60.0));
-    float inb = step(yy, hgt) * bar * seg;
-    vec3 c = mix(vec3(0.1, 1.0, 0.4), vec3(1.0, 0.15, 0.2), smoothstep(0.05, 0.3, yy)) * (0.8 + uKick);
-    acc += c * inb; al = max(al, inb);
-  }
-  if (uViz == 5){
-    for (int k = 0; k < 3; k++){
-      float fk = float(k);
-      float band = k == 0 ? uBass : (k == 1 ? uMid : uHigh);
-      float rr = r0 + 0.08 + fk * 0.11 + band * 0.08 * uVizAmt;
-      float n = 24.0 + fk * 16.0;
-      float aa = a + uTime * (0.3 - fk * 0.25) * (1.0 + band);
-      float cell = (fract(aa / 6.2831853 * n) - 0.5) * 6.2831853 / n * rr;
-      float d = length(vec2(cell, r - rr));
-      float dd = 1.0 - smoothstep(0.004 + band * 0.008, 0.007 + band * 0.008, d);
-      vec3 c = hue3(uHue + fk * 0.25);
-      acc += c * (dd + exp(-d * 90.0) * 0.4 * band); al = max(al, dd);
-    }
-  }
-  return vec4(acc, clamp(al, 0.0, 1.0));
+  return vec4(acc, al);
 }
-
 float maskAt(vec2 uv){
   vec2 m = vec2(uv.x, 1.0 - uv.y);
   vec2 o = 2.0 / vec2(textureSize(uMask, 0));
@@ -495,6 +394,12 @@ void main(){
   else if (uCamMode == 2) bg = bg * 0.35;
   vec3 col = uHasCam > 0.5 ? mix(procBg(uv) * 0.6, bg, uCamOn) : bg;
 
+  // fractal layer sits behind the tracked models
+  vec2 q = (vUv - 0.5) * vec2(ASP, 1.0);
+  vec4 fr = fractals(q);
+  col = mix(col, blendRgb(clamp(col, 0.0, 1.0), clamp(fr.rgb, 0.0, 1.0), uBlend), fr.a * uLayerOp);
+  col += fr.rgb * (1.0 - fr.a) * 0.25 * uLayerOp;
+
   // tracked 3D layers (face mesh, hand models), each with its own blend mode
   if (uFaceOp > 0.0 || uHandOp > 0.0){
     vec4 fl = texture(uFaceL, vUv), hl = texture(uHandL, vUv);
@@ -509,13 +414,6 @@ void main(){
     else { col = layerOver(col, hl, uHandBlend, uHandOp); col = layerOver(col, fl, uFaceBlend, uFaceOp); }
   }
 
-  vec2 q = (vUv - 0.5) * vec2(ASP, 1.0);
-  vec4 ob = object(q);
-  vec4 vz = viz(q);
-  vec3 lc = mix(vz.rgb, ob.rgb, ob.a) + vz.rgb * (1.0 - vz.a) * 0.0;
-  float la = max(ob.a, vz.a);
-  col = mix(col, blendRgb(col, clamp(lc, 0.0, 1.0), uBlend), la * uLayerOp);
-  col += vz.rgb * (1.0 - vz.a) * uLayerOp; // viz glow
 
   vec4 ov = texture(uOver, vec2(vUv.x, 1.0 - vUv.y));
   col = mix(col, ov.rgb, ov.a * uOverOp);

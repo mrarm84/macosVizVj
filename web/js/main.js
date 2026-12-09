@@ -130,13 +130,13 @@ def('KeyQ', 'vhs', 'VHS', ['tape', 'worn', 'destroyed']);
 def('KeyW', 'glitch', 'DIGITAL GLITCH', ['blocks', 'tear', 'corrupt', 'quantize']);
 def('KeyE', 'aberr', 'ABERRATION', ['radial', 'split', 'wobble']);
 def('KeyR', 'lens', 'LENS', ['click lenses', 'face focus', 'face + hands', 'tilt-shift', 'loupe', 'jump'], 0, 0);
-def('KeyT', 'bokeh', 'BOKEH', ['round', 'blades', 'anamorphic', 'swirly', 'mirror donut', 'soft'], 1);
+def('KeyT', 'bokeh', 'BOKEH', ['round', 'blades', 'anamorphic', 'swirly', 'mirror donut', 'soft'], 0);
 def('KeyY', 'pixel', 'PIXELATE', ['square', 'scanline', 'chunky']);
 def('KeyU', 'poster', 'POSTERIZE', ['dither']);
 def('KeyI', 'invert', 'INVERT', ['full', 'on beat', 'solar']);
 def('KeyO', 'mirror', 'MIRROR', ['left|right', 'top/bottom', 'quad', 'diagonal']);
 def('KeyP', 'kaleido', 'KALEIDOSCOPE', ['3', '4', '6', '8', '12'], 0, 2);
-def('KeyA', 'viz', 'VISUALIZER', ['bars', 'wave ring', 'bars + wave', 'EQ', 'orbit dots'], 2, 2);
+def('KeyA', 'viz', 'FRACTAL', ['mixed', 'julia', 'kali', 'apollonian', 'folds'], 2, 0);
 def('KeyF', 'feedback', 'FEEDBACK', ['trails', 'zoom', 'spin', 'echo hue'], 1);
 def('KeyG', 'layer', 'LAYER BLEND', BLENDS, 3);
 def('KeyH', 'overlay', 'OVERLAY', OVERLAYS);
@@ -196,6 +196,7 @@ function fxTap(f, n, m) {
     f.variant = (f.variant + 1) % f.variants.length;
   } else if (n === 3) {
     f.level = 3; f.burst = 1.2;
+    if (f.id === 'viz') reseedFractal();
   } else {
     f.level = 3; f.burst = 2; f.variant = (Math.random() * f.variants.length) | 0;
   }
@@ -261,7 +262,7 @@ function randomize(hard) {
     f.level = Math.random() < p ? 1 + ((Math.random() * (hard ? 3 : 2)) | 0) : 0;
     f.variant = (Math.random() * f.variants.length) | 0;
   }
-  FX.viz.variant = (Math.random() * 5) | 0;
+  FX.viz.variant = (Math.random() * 5) | 0; reseedFractal();
   FX.layer.variant = Math.random() < 0.5 ? 0 : (Math.random() * BLENDS.length) | 0;
   FX.bokeh.variant = (Math.random() * 6) | 0;
   FX.face3d.variant = (Math.random() * MATERIALS.length) | 0;
@@ -274,7 +275,7 @@ function randomize(hard) {
 
 function resetFx(full) {
   for (const f of Object.values(FX)) { f.level = 0; f.burst = 0; }
-  FX.viz.level = 2; FX.camera.level = 0; FX.layer.level = 3; FX.layer.variant = 0; FX.lens.level = 0; FX.bokeh.level = 1; FX.face3d.level = 3; FX.hand3d.level = 3;
+  FX.viz.level = 2; FX.camera.level = 0; FX.layer.level = 3; FX.layer.variant = 0; FX.lens.level = 0; FX.bokeh.level = 0; FX.face3d.level = 3; FX.hand3d.level = 3;
   S.rfx = 0; S.regionInv = false; S.rfxAuto = false; S.hueSpin = 0; S.tunnel = 0; S.freeze = false; S.fbZoom = 0; S.fbRot = 0;
   if (full) { S.objScale = 1; S.speed = 1; S.hue = 0; S.spin = 1; S.lenses = []; FX.face3d.variant = 0; FX.hand3d.variant = 1; FX.feedback.level = 1; FX.bloom.level = 1; }
   comboBanner(full ? 'FULL RESET' : 'CLEAN', 'RESET');
@@ -544,13 +545,33 @@ function autoStep(n) {
   if (Math.random() < 0.12) { const f = FX[['glitch', 'aberr', 'vhs', 'smear', 'invert'][(Math.random() * 5) | 0]]; f.burst = 0.8; }
   if (n % 8 === 0 && Math.random() < 0.35) { S.rfx = Math.random() < 0.3 ? 0 : 1 + ((Math.random() * 15) | 0); S.region = 1 + ((Math.random() * (REGIONS.length - 1)) | 0); }
   if (n % 32 === 0) FX.bokeh.variant = (Math.random() * 6) | 0;
-  if (n % 24 === 0 && Math.random() < 0.5) FX.viz.variant = (Math.random() * 5) | 0;
+  if (n % 32 === 0) reseedFractal();
+  if (n % 64 === 0 && Math.random() < 0.5) FX.viz.variant = (Math.random() * 5) | 0;
   if (n % 12 === 0 && Math.random() < 0.3) FX.layer.variant = Math.random() < 0.5 ? 0 : [1, 4, 8, 9, 13, 10][(Math.random() * 6) | 0];
   if (n % 64 === 0) S.hue = Math.random();
   if (n % 16 === 8 && Math.random() < 0.4) { const f = FX[Math.random() < 0.5 ? 'face3d' : 'hand3d']; f.variant = (Math.random() * MATERIALS.length) | 0; if (Math.random() < 0.3) S[f.id === 'face3d' ? 'faceBlend' : 'handBlend'] = [0, 1, 4, 8, 9, 10][(Math.random() * 6) | 0]; }
 }
 
 tracker.onPinch = (i) => { beatHit(1); FX.glitch.burst = Math.max(FX.glitch.burst, 0.6); toast('PINCH ' + (i ? 'R' : 'L')); };
+
+// ============================================================ fractal layers
+// each layer: [kind 0..3, seed 0..1, zoom, spin]; variant 0 mixes kinds, 1..4 pins one kind
+const frac = new Float32Array(12);
+let fracVar = -1;
+function reseedFractal() {
+  const v = FX.viz.variant;
+  const base = (Math.random() * 4) | 0;
+  for (let i = 0; i < 3; i++) {
+    frac[i * 4] = v ? v - 1 : (base + i + (Math.random() < 0.4 ? 1 : 0)) % 4;
+    frac[i * 4 + 1] = Math.random();
+    frac[i * 4 + 2] = (0.55 + Math.random() * 0.6) * (1 + i * 0.55);
+    frac[i * 4 + 3] = (Math.random() - 0.5) * 0.12 * (i + 1);
+  }
+}
+function fracU() {
+  if (FX.viz.variant !== fracVar) { fracVar = FX.viz.variant; reseedFractal(); }
+  return frac;
+}
 
 // ============================================================ lens layout (obsFxLens port)
 const lensU = new Float32Array(64);
@@ -642,11 +663,11 @@ $('help').innerHTML = `<h1>VJ SAVER — keys</h1><p>ESC is the only way out. Tap
 <div><kbd>S</kbd>symbols on/off · 2× new symbols <kbd>X</kbd>face blend mode (⇧ back · 3× random)</div>
 <div><kbd>CLICK</kbd>drop a thick magnifier lens (max 4) · drag to move · wheel = magnification · ⇧wheel = size · ⌥wheel = fisheye · ⌘wheel = pulse · double/right-click removes · <kbd>End</kbd> clears · with R selected: ↑↓ magnification ←→ size</div>
 <div><kbd>1-0</kbd>REGION FX (blur, pixel, RGB glitch, dither, game boy, posterize, thermal, invert, neon edges, halftone) · ⇧1-5: CRT, solid, tint, VHS, glow</div>
-<div><kbd>, .</kbd>region (face, skin, eyes, mouth, eye bar, body, hands…) · <kbd>/</kbd> invert region</div>
+<div><kbd>, .</kbd>region (face, skin, eyes, mouth, eye bar, hands…) · <kbd>/</kbd> invert region</div>
 <div><kbd>SPACE</kbd>beat hit · 2× invert · 3× DROP · 4 even taps = BEAT LOCK</div>
 <div><kbd>⏎</kbd>shuffle · 2× chaos <kbd>⌫</kbd> clean · 2× full reset <kbd>TAB</kbd> auto VJ</div>
 <div><kbd>←→↑↓</kbd>tune selected FX · ⇧ arrows: spin / hue</div>
-<div><kbd>- =</kbd>speed <kbd>[ ]</kbd>visualizer size <kbd>; '</kbd>feedback zoom / rotate</div>
+<div><kbd>- =</kbd>speed <kbd>[ ]</kbd>fractal zoom · A 3× = new random fractal <kbd>; '</kbd>feedback zoom / rotate</div>
 <div><kbd>⌥N</kbd>hand layer blend mode (18, ⇧ back) <kbd>⌥O</kbd>hands above/below face</div>
 <div><kbd>⌥G</kbd>grid density</div>
 <div><kbd>F1-F12</kbd>preset · 2× save <kbd>\`</kbd>lens outlines <kbd>\\</kbd>render scale <kbd>⇪</kbd>freeze</div>
@@ -753,9 +774,8 @@ function frame(nowMs) {
     uCamAspect: camAsp, uHasCam: hasCam ? 1 : 0, uCamOn: LV[FX.camera.level], uCamMode: FX.camera.variant,
     uRFx: S.rfx, uRAmt: [0, 14, 32, 64][S.rfxLevel] * (1 + S.rfxBurst), uRStr: 1, uRInv: S.regionInv ? 1 : 0, uFxCol: fxCol,
     uHandA: hA, uHandB: hB, uWarp: amt(FX.warp), uWarpMode: FX.warp.variant,
-    uObjScale: S.objScale * (1 + S.kick * 0.12 + S.explode * 0.5), uObjOn: 0,
-    uRot: S.rot,
-    uViz: FX.viz.level ? FX.viz.variant + 1 : 0, uVizAmt: amt(FX.viz) * 1.3,
+    uObjScale: S.objScale * (1 + S.explode * 0.5),
+    uViz: FX.viz.level ? 1 : 0, uVizAmt: Math.min(1.2, amt(FX.viz) * 0.8 + FX.viz.burst * 0.6), uFrL: fracU(), uFrN: FX.viz.level >= 3 ? 3 : FX.viz.level === 2 ? 2 : 1 + (FX.viz.burst > 0.2 ? 1 : 0),
     uBlend: FX.layer.variant, uLayerOp: Math.min(1, amt(FX.layer)),
     uFb: S.freeze ? 1 : fbA, uFbZoom: S.freeze ? 1 : 1 + S.fbZoom + S.tunnel * 0.05 + (fbV === 1 ? 0.025 : fbV === 2 ? 0.006 : fbV === 3 ? 0.012 : 0),
     uFbRot: S.fbRot + (fbV === 2 ? 0.025 : 0), uFbMode: fbV,
