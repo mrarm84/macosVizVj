@@ -68,6 +68,7 @@ Browser dev: `cd web && python3 -m http.server` → http://localhost:8000. Click
 | S | symbols on/off · 2× = new random symbols |
 | X | face layer blend mode (18, ⇧ = back, 3× = random) · ⌥N = hands blend mode |
 | ⌥O | hands above / below face · ⌥G = grid density |
+| ⌥D / ⌥L / ⌥K | **lock** face / hands / both: the model freezes in its current pose, stops following the camera and slowly floats in space (drift, tilt, turn). Press again to go back to live tracking. |
 | 1–9, 0 | region FX: blur, pixelate, RGB glitch, 1-bit dither, game boy, posterize, thermal, invert, neon edges, halftone (⇧1–5: CRT, solid, tint, VHS, soft glow) · 2× stronger · 3× invert region |
 | , . | previous / next region (face, face skin, eyes, mouth, eyes + mouth, eye bar, hands, face + hands, whole) · `/` invert region |
 | Space | beat hit · 2× invert flash · 3× **DROP** · 4 even taps = **BEAT LOCK** (tap tempo) |

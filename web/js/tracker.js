@@ -29,6 +29,52 @@ export class Tracker {
     this.onPinch = null;
     this.onProgress = null;
     this.status = 'loading';
+    // locks: a snapshot that stops following the camera and floats gently in space
+    this.lock = { face: null, hands: null, world: null, t0: 0 };
+  }
+
+  get faceLocked() { return !!this.lock.face; }
+  get handsLocked() { return !!this.lock.hands; }
+  // returns the new state; locking needs something tracked right now
+  toggleLock(what, now) {
+    const L = this.lock;
+    if (what === 'face') {
+      if (L.face) { L.face = null; return false; }
+      if (!this.face) return false;
+      L.face = this.face.map(p => ({ x: p.x, y: p.y, z: p.z }));
+    } else {
+      if (L.hands) { L.hands = null; L.world = null; return false; }
+      if (!this.hands.length) return false;
+      L.hands = this.hands.map(h => h.map(p => ({ x: p.x, y: p.y, z: p.z })));
+      L.world = this.handsWorld.map(h => h.map(p => ({ x: p.x, y: p.y, z: p.z })));
+    }
+    L.t0 = now / 1000;
+    return true;
+  }
+
+  // slow drift, bob, tilt and yaw around the snapshot's centre (normalised coords + world metres)
+  static float(pts, t, ph, cen, world) {
+    const yaw = Math.sin(t * 0.21 + ph) * 0.35, tilt = Math.sin(t * 0.17 + ph * 2) * 0.12, roll = Math.sin(t * 0.13 + ph * 3) * 0.1;
+    const dx = world ? 0 : Math.sin(t * 0.11 + ph) * 0.03, dy = world ? 0 : Math.sin(t * 0.19 + ph * 1.7) * 0.025;
+    const sc = world ? 1 : 1 + Math.sin(t * 0.23 + ph) * 0.04;
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), ct = Math.cos(tilt), st = Math.sin(tilt), cr = Math.cos(roll), sr = Math.sin(roll);
+    return pts.map(p => {
+      let x = p.x - cen.x, y = p.y - cen.y, z = p.z - cen.z;
+      let x1 = x * cy + z * sy, z1 = -x * sy + z * cy;          // yaw
+      let y1 = y * ct - z1 * st, z2 = y * st + z1 * ct;         // tilt
+      let x2 = x1 * cr - y1 * sr, y2 = x1 * sr + y1 * cr;       // roll
+      return { x: cen.x + x2 * sc + dx, y: cen.y + y2 * sc + dy, z: cen.z + z2 * sc };
+    });
+  }
+
+  applyLocks(now) {
+    const L = this.lock, t = now / 1000 - L.t0;
+    const centre = (pts) => { let x = 0, y = 0, z = 0; for (const p of pts) { x += p.x; y += p.y; z += p.z; } const n = pts.length || 1; return { x: x / n, y: y / n, z: z / n }; };
+    if (L.face) this.face = Tracker.float(L.face, t, 0.0, centre(L.face));
+    if (L.hands) {
+      this.hands = L.hands.map((h, i) => Tracker.float(h, t, 1.3 + i * 2.1, h[9]));
+      this.handsWorld = L.world.map((h, i) => Tracker.float(h, t, 1.3 + i * 2.1, h[9], true));
+    }
   }
 
   async init() {
@@ -63,7 +109,7 @@ export class Tracker {
     if (!this.ready || !video || video.readyState < 2) return;
     if (video.currentTime === this.lastVideoTime) return;
     this.lastVideoTime = video.currentTime;
-    const order = ['hands', 'face'].filter(k => need[k]);
+    const order = ['hands', 'face'].filter(k => need[k] && !(k === 'face' ? this.lock.face : this.lock.hands));
     if (!order.length) return;
     const k = order[this.turn++ % order.length];
     try {
@@ -79,8 +125,8 @@ export class Tracker {
         this.tFace = now;
       }
     } catch (e) { /* skip a frame */ }
-    if (now - this.tHands > 600) { this.hands = []; this.handsWorld = []; }
-    if (now - this.tFace > 600) this.face = null;
+    if (now - this.tHands > 600 && !this.lock.hands) { this.hands = []; this.handsWorld = []; }
+    if (now - this.tFace > 600 && !this.lock.face) this.face = null;
   }
 
   checkPinch() {

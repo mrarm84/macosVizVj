@@ -389,8 +389,18 @@ function layerKey(code, n, m) {
     case 'KeyN': S.handBlend = (S.handBlend + step + nb) % nb; if (!FX.hand3d.level) FX.hand3d.level = 2; return true;
     case 'KeyO': S.handsAbove = !S.handsAbove; return true;
     case 'KeyG': S.layerGrid = [1, 1.6, 0.6][([1, 1.6, 0.6].indexOf(S.layerGrid) + 1) % 3]; return true;
+    case 'KeyD': lockTap('face'); return true;
+    case 'KeyL': lockTap('hands'); return true;
+    case 'KeyK': { const on = !(tracker.faceLocked && tracker.handsLocked); for (const w of ['face', 'hands']) if ((w === 'face' ? tracker.faceLocked : tracker.handsLocked) !== on) lockTap(w); return true; }
   }
   return false;
+}
+
+// lock face / hands: freeze the current pose (no more camera for it), it then floats in space
+function lockTap(what) {
+  const on = tracker.toggleLock(what, performance.now());
+  if (on) { S.kick = 1; FX.aberr.burst = Math.max(FX.aberr.burst, 0.6); const f = FX[what === 'face' ? 'face3d' : 'hand3d']; if (!f.level) f.level = 3; }
+  else FX.glitch.burst = Math.max(FX.glitch.burst, 0.4);
 }
 
 function handleKey(code, n, m) {
@@ -670,6 +680,7 @@ $('help').innerHTML = `<h1>VJ SAVER — keys</h1><p>ESC is the only way out. Tap
 <div><kbd>- =</kbd>speed <kbd>[ ]</kbd>fractal zoom · A 3× = new random fractal <kbd>; '</kbd>feedback zoom / rotate</div>
 <div><kbd>⌥N</kbd>hand layer blend mode (18, ⇧ back) <kbd>⌥O</kbd>hands above/below face</div>
 <div><kbd>⌥G</kbd>grid density</div>
+<div><kbd>⌥D</kbd>lock face · <kbd>⌥L</kbd>lock hands · <kbd>⌥K</kbd>lock / unlock both: the model stops following the camera and floats in space</div>
 <div><kbd>F1-F12</kbd>preset · 2× save <kbd>\`</kbd>lens outlines <kbd>\\</kbd>render scale <kbd>⇪</kbd>freeze</div>
 <div><kbd>PgUp/Dn</kbd>beat sensitivity <kbd>Home</kbd>hue reset · any other key = random hit · pinch fingers = hit</div>
 </div><h2>Combos (fast sequences)</h2><div class="cols">${COMBOS.map(c => `<div><kbd>${c.seq.map(s => s.replace(/Key|Digit/, '').replace('Arrow', '').replace('Comma', ',').replace('Period', '.')).join(' ')}</kbd>${c.name}</div>`).join('')}</div><p id="helpStats" class="stats"></p>`;
@@ -722,6 +733,7 @@ function frame(nowMs) {
     face: (S.rfx && regionNeedsFace) || (ovl >= 1) || lensNeedsFace || FX.face3d.level > 0,
     hands: true,
   });
+  tracker.applyLocks(nowMs);
   if (S.rfx) {
     tracker.drawMask(S.region, 1);
     gl.bindTexture(gl.TEXTURE_2D, maskTex);
