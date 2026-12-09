@@ -163,6 +163,7 @@ uniform vec4 uHandA, uHandB;
 uniform float uWarp; uniform int uWarpMode;
 uniform float uObjScale;
 uniform int uViz; uniform float uVizAmt; uniform vec4 uFrL[3]; uniform float uFrN;
+uniform vec4 uFo[8], uFoB[8]; uniform float uFoN, uFoAmt;
 uniform int uBlend; uniform float uLayerOp;
 uniform float uFb, uFbZoom, uFbRot; uniform int uFbMode;
 uniform float uBass, uMid, uHigh, uLevel, uKick, uHue, uOverOp;
@@ -299,6 +300,92 @@ vec3 layerOver(vec3 base, vec4 lay, int mode, float op){
   return mix(base, blendRgb(clamp(base, 0.0, 1.0), lc, mode), la);
 }
 
+// ---- geometric forms: neon outlines, fills, concentric echoes, wireframe 3D solids
+// uFo[i] = (x, y, size, rot)   uFoB[i] = (type, hue, style 0 line / 1 fill / 2 concentric, band 0..2)
+float sdBox2(vec2 p, vec2 b){ vec2 d = abs(p) - b; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
+float sdTri(vec2 p, float r){
+  const float k = 1.7320508; p.x = abs(p.x) - r; p.y = p.y + r / k;
+  if (p.x + k * p.y > 0.0) p = vec2(p.x - k * p.y, -k * p.x - p.y) / 2.0;
+  p.x -= clamp(p.x, -2.0 * r, 0.0); return -length(p) * sign(p.y);
+}
+float sdHex(vec2 p, float r){
+  const vec3 k = vec3(-0.866025404, 0.5, 0.577350269);
+  p = abs(p); p -= 2.0 * min(dot(k.xy, p), 0.0) * k.xy; p -= vec2(clamp(p.x, -k.z * r, k.z * r), r);
+  return length(p) * sign(p.y);
+}
+float sdStar5(vec2 p, float r, float rf){
+  const vec2 k1 = vec2(0.809016994375, -0.587785252292); const vec2 k2 = vec2(-k1.x, k1.y);
+  p.x = abs(p.x); p -= 2.0 * max(dot(k1, p), 0.0) * k1; p -= 2.0 * max(dot(k2, p), 0.0) * k2;
+  p.x = abs(p.x); p.y -= r;
+  vec2 ba = rf * vec2(-k1.y, k1.x) - vec2(0.0, 1.0);
+  float h = clamp(dot(p, ba) / dot(ba, ba), 0.0, r);
+  return length(p - ba * h) * sign(p.y * ba.x - p.x * ba.y);
+}
+float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h); }
+vec2 proj3(vec3 v, float ax, float ay){
+  float c = cos(ax), s = sin(ax); v.yz = mat2(c, s, -s, c) * v.yz;
+  c = cos(ay); s = sin(ay); v.xz = mat2(c, s, -s, c) * v.xz;
+  return v.xy * (2.2 / (3.2 + v.z));
+}
+float wireCube(vec2 p, float r, float ax, float ay){
+  vec2 P[8];
+  for (int i = 0; i < 8; i++) P[i] = proj3(vec3(i & 1, (i >> 1) & 1, (i >> 2) & 1) * 2.0 - 1.0, ax, ay) * r;
+  float d = 1e3;
+  for (int i = 0; i < 8; i++){
+    if ((i & 1) == 0) d = min(d, sdSeg(p, P[i], P[i + 1]));
+    if ((i & 2) == 0) d = min(d, sdSeg(p, P[i], P[i + 2]));
+    if ((i & 4) == 0) d = min(d, sdSeg(p, P[i], P[i + 4]));
+  }
+  return d;
+}
+float wireOcta(vec2 p, float r, float ax, float ay){
+  vec2 P[6];
+  P[0] = proj3(vec3( 1.4, 0, 0), ax, ay) * r; P[1] = proj3(vec3(-1.4, 0, 0), ax, ay) * r;
+  P[2] = proj3(vec3(0,  1.4, 0), ax, ay) * r; P[3] = proj3(vec3(0, -1.4, 0), ax, ay) * r;
+  P[4] = proj3(vec3(0, 0,  1.4), ax, ay) * r; P[5] = proj3(vec3(0, 0, -1.4), ax, ay) * r;
+  float d = 1e3;
+  for (int i = 0; i < 2; i++) for (int j = 2; j < 6; j++) d = min(d, sdSeg(p, P[i], P[j]));
+  d = min(d, min(min(sdSeg(p, P[2], P[4]), sdSeg(p, P[4], P[3])), min(sdSeg(p, P[3], P[5]), sdSeg(p, P[5], P[2]))));
+  return d;
+}
+vec4 forms(vec2 q){
+  if (uFoN <= 0.0) return vec4(0.0);
+  vec3 acc = vec3(0.0); float al = 0.0;
+  float band[3]; band[0] = uBass; band[1] = uMid; band[2] = uHigh;
+  float aa = 1.5 / uRes.y;
+  for (int i = 0; i < 8; i++){
+    if (float(i) >= uFoN) break;
+    vec4 A = uFo[i], B = uFoB[i];
+    int ty = int(B.x + 0.5), st = int(B.z + 0.5);
+    float bnd = band[int(B.w + 0.5)];
+    float r = A.z * uObjScale;
+    vec2 p = q - A.xy;
+    float c = cos(A.w), s = sin(A.w); p = mat2(c, s, -s, c) * p;
+    float d; bool wire = false;
+    if (ty == 0) d = length(p) - r;
+    else if (ty == 1) d = abs(length(p) - r) - r * 0.06;
+    else if (ty == 2) d = sdTri(p, r * 0.9);
+    else if (ty == 3) d = sdBox2(p, vec2(r * 0.8));
+    else if (ty == 4) d = sdHex(p, r * 0.85);
+    else if (ty == 5) d = sdStar5(p, r, 0.45);
+    else if (ty == 6) d = min(sdBox2(p, vec2(r, r * 0.22)), sdBox2(p, vec2(r * 0.22, r)));
+    else if (ty == 7) d = sdBox2(p, vec2(r * 1.6, r * 0.05));
+    else if (ty == 8){ d = wireCube(p, r * 0.6, A.w * 0.7 + 0.5, A.w * 1.1); wire = true; }
+    else { d = wireOcta(p, r * 0.6, A.w * 0.9, A.w * 0.6 + 0.3); wire = true; }
+    float w = 0.0025 + 0.004 * bnd;
+    float line = 1.0 - smoothstep(w, w + aa, abs(d));
+    float glow = exp(-abs(d) * 45.0) * (0.15 + 0.35 * bnd);
+    float inside = wire ? 0.0 : 1.0 - smoothstep(-aa, aa, d);
+    float fill = st == 1 ? inside * 0.22 : 0.0;
+    if (st == 2) fill = inside * (1.0 - smoothstep(0.08, 0.2, abs(fract(d * 22.0 - uTime * 0.6) - 0.5))) * 0.55;
+    vec3 col = hue3(uHue + B.y);
+    float v = (line * (0.9 + 0.8 * bnd) + glow + fill) * uFoAmt;
+    acc = 1.0 - (1.0 - acc) * (1.0 - clamp(col * v, 0.0, 1.0));
+    al = max(al, clamp((line + fill) * uFoAmt, 0.0, 1.0));
+  }
+  return vec4(acc, al);
+}
+
 // ---- layered 2D fractals (randomized; replaces the spectrum visualizer)
 // each layer: x = kind (0 julia, 1 kali, 2 apollonian, 3 fold IFS), y = seed, z = zoom, w = spin
 vec2 cmul(vec2 a, vec2 b){ return vec2(a.x*b.x - a.y*b.y, a.x*b.y + a.y*b.x); }
@@ -418,6 +505,8 @@ void main(){
   // fractal layer sits behind the tracked models
   vec2 q = (vUv - 0.5) * vec2(ASP, 1.0);
   vec4 fr = fractals(q);
+  vec4 fo = forms(q);
+  fr = vec4(1.0 - (1.0 - fr.rgb) * (1.0 - fo.rgb), max(fr.a, fo.a));
   col = mix(col, blendRgb(clamp(col, 0.0, 1.0), clamp(fr.rgb, 0.0, 1.0), uBlend), fr.a * uLayerOp);
   col += fr.rgb * (1.0 - fr.a) * 0.25 * uLayerOp;
 

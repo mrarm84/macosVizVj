@@ -105,7 +105,7 @@ export class AudioEngine {
       s.avg += (v - s.avg) * Math.min(1, dt / 1.0);
       s.peak = Math.max(v, s.peak * Math.exp(-dt / 4));
       this.level[b] = Math.min(1, v / Math.max(s.peak, 1e-4));
-      this.flash[b] *= Math.exp(-dt * 7);
+      this.flash[b] *= Math.exp(-dt * 4);
       if (v > s.avg * ratio && v > s.prev && v > 0.002 && t - s.last > minInt[b]) {
         s.last = t;
         s.count++;
